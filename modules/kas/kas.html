@@ -114,6 +114,35 @@
     background: #eee;
     margin-left: 4px;
 }
+.kas-page .label-kategori {
+    background: #fdebd0;
+    color: #8a4b0f;
+}
+.kas-page .baris-utang {
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+}
+.kas-page .baris-utang:last-child {
+    border-bottom: none;
+}
+.kas-page .utang-nama {
+    font-weight: bold;
+    font-size: 13px;
+}
+.kas-page .utang-detail {
+    display: flex;
+    justify-content: space-between;
+    color: #555;
+    padding: 1px 0;
+}
+.kas-page .utang-sisa {
+    color: #b03a2e;
+    font-weight: bold;
+}
+.kas-page .utang-lunas {
+    color: #1e8449;
+    font-weight: bold;
+}
 </style>
 
 <section class="kas-page">
@@ -149,6 +178,20 @@
 <option value="keluar">Pengeluaran</option>
 </select>
 
+<label>Kategori</label>
+<select id="kategoriKas" onchange="ubahKategoriKas()">
+<option value="">Biasa (pemasukan / pengeluaran)</option>
+<option value="pinjaman">Pinjaman masuk (utang)</option>
+<option value="aset">Beli aset (motor, alat, dll)</option>
+<option value="cicilan-pokok">Bayar cicilan - pokok</option>
+<option value="cicilan-bunga">Bayar cicilan - bunga / biaya</option>
+</select>
+
+<div id="blokUtangKas" style="display:none;">
+<label>Untuk utang yang mana</label>
+<select id="utangKas"></select>
+</div>
+
 <label>Nominal (Rp)</label>
 <input type="number" id="nominalKas" min="0" placeholder="0">
 
@@ -180,6 +223,11 @@
 <input type="text" id="catatanTransfer" placeholder="misal: ambil buat kebutuhan rumah">
 
 <button onclick="transferKas()">🔁 Transfer</button>
+</div>
+
+<div class="card" id="kartuUtang" style="display:none;">
+<h3>🏦 Daftar Utang</h3>
+<div id="daftarUtang"></div>
 </div>
 
 <div class="card">
