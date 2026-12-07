@@ -24,6 +24,7 @@ if(inputTanggal){
 
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first)
 tampilSaldo();
+tampilUtang();
 tampilKas();
 
 
@@ -56,6 +57,130 @@ function simpanAntrianHapus(){
 // LABEL NAMA KAS UNTUK TAMPILAN
 function labelKas(kasKey){
     return kasKey === "usaha" ? "Usaha" : "Pribadi";
+}
+
+
+// LABEL KATEGORI UNTUK TAMPILAN
+const LABEL_KATEGORI = {
+    "pinjaman": "Pinjaman",
+    "aset": "Aset",
+    "cicilan-pokok": "Cicilan pokok",
+    "cicilan-bunga": "Bunga/biaya"
+};
+
+
+// HITUNG DAFTAR UTANG (DITURUNKAN DARI ENTRI KAS, TIDAK ADA KOLEKSI BARU)
+// sisa = nominal pinjaman - total cicilan pokok yang menunjuk ke pinjaman itu
+function hitungDaftarUtang(){
+
+    return kas
+        .filter(t => t.kategori === "pinjaman")
+        .map(p => {
+
+            let cicilan = kas.filter(t =>
+                t.kategori === "cicilan-pokok" && t.utangId === p.id
+            );
+
+            let bunga = kas.filter(t =>
+                t.kategori === "cicilan-bunga" && t.utangId === p.id
+            );
+
+            let terbayar = cicilan.reduce((s, t)=> s + Number(t.nominal || 0), 0);
+            let totalBunga = bunga.reduce((s, t)=> s + Number(t.nominal || 0), 0);
+            let nominal = Number(p.nominal || 0);
+
+            return {
+                id: p.id,
+                nama: p.catatan || "(tanpa catatan)",
+                tanggal: p.tanggal,
+                nominal: nominal,
+                terbayar: terbayar,
+                totalBunga: totalBunga,
+                sisa: nominal - terbayar,
+                jumlahCicilan: cicilan.length
+            };
+
+        })
+        .sort((a, b)=> new Date(b.tanggal) - new Date(a.tanggal));
+
+}
+
+
+// TAMPILKAN DAFTAR UTANG (KARTU DISEMBUNYIKAN KALAU BELUM ADA PINJAMAN)
+function tampilUtang(){
+
+    let kartu = document.getElementById("kartuUtang");
+    let area = document.getElementById("daftarUtang");
+    if(!kartu || !area) return;
+
+    let daftar = hitungDaftarUtang();
+
+    if(daftar.length === 0){
+        kartu.style.display = "none";
+        return;
+    }
+
+    kartu.style.display = "block";
+
+    let totalSisa = daftar.reduce((s, u)=> s + Math.max(u.sisa, 0), 0);
+
+    area.innerHTML = `
+        <div class="utang-detail"><span><b>Total sisa utang</b></span><span class="utang-sisa">Rp ${totalSisa.toLocaleString("id-ID")}</span></div>
+        ${daftar.map(u => `
+        <div class="baris-utang">
+            <div class="utang-nama">${u.nama}</div>
+            <div class="utang-detail"><span>Pinjaman (${formatTanggalID(u.tanggal)})</span><span>Rp ${u.nominal.toLocaleString("id-ID")}</span></div>
+            <div class="utang-detail"><span>Pokok terbayar (${u.jumlahCicilan}x)</span><span>Rp ${u.terbayar.toLocaleString("id-ID")}</span></div>
+            ${u.totalBunga > 0 ? `<div class="utang-detail"><span>Bunga/biaya dibayar</span><span>Rp ${u.totalBunga.toLocaleString("id-ID")}</span></div>` : ""}
+            <div class="utang-detail"><span>Sisa</span><span class="${u.sisa > 0 ? "utang-sisa" : "utang-lunas"}">${u.sisa > 0 ? "Rp " + u.sisa.toLocaleString("id-ID") : "LUNAS"}</span></div>
+        </div>
+        `).join("")}
+    `;
+
+}
+
+
+// ATUR FORM SESUAI KATEGORI (JENIS DIKUNCI, PILIHAN UTANG MUNCUL UNTUK CICILAN)
+function ubahKategoriKas(){
+
+    let kategori = document.getElementById("kategoriKas").value;
+    let selJenis = document.getElementById("jenisKas");
+    let blokUtang = document.getElementById("blokUtangKas");
+    let selUtang = document.getElementById("utangKas");
+
+    if(kategori === "pinjaman"){
+        selJenis.value = "masuk";
+        selJenis.disabled = true;
+    } else if(kategori === ""){
+        selJenis.disabled = false;
+    } else {
+        selJenis.value = "keluar";
+        selJenis.disabled = true;
+    }
+
+    if(kategori === "cicilan-pokok" || kategori === "cicilan-bunga"){
+
+        let daftar = hitungDaftarUtang().filter(u => u.sisa > 0);
+
+        let opsi = daftar.map(u =>
+            `<option value="${u.id}">${u.nama} (sisa Rp ${u.sisa.toLocaleString("id-ID")})</option>`
+        ).join("");
+
+        if(kategori === "cicilan-bunga"){
+            opsi = `<option value="">(tidak dikaitkan ke utang tertentu)</option>` + opsi;
+        } else if(daftar.length === 0){
+            opsi = `<option value="">Belum ada utang aktif</option>`;
+        }
+
+        selUtang.innerHTML = opsi;
+        blokUtang.style.display = "block";
+
+    } else {
+
+        blokUtang.style.display = "none";
+
+    }
+
 }
 
 
@@ -92,6 +217,8 @@ function simpanTransaksiKas(){
     let jenis = document.getElementById("jenisKas").value;
     let nominal = Number(document.getElementById("nominalKas").value);
     let catatan = document.getElementById("catatanKas").value.trim();
+    let kategori = document.getElementById("kategoriKas").value;
+    let utangId = document.getElementById("utangKas").value;
 
     if(!tanggal){
         alert("Tanggal belum diisi");
@@ -103,7 +230,28 @@ function simpanTransaksiKas(){
         return;
     }
 
-    kas.push({
+    if(kategori === "pinjaman" && !catatan){
+        alert("Isi catatan dulu (misal: Pinjaman Shopee untuk motor) supaya utangnya mudah dikenali");
+        return;
+    }
+
+    if(kategori === "cicilan-pokok"){
+
+        if(!utangId){
+            alert("Pilih dulu cicilan ini untuk utang yang mana");
+            return;
+        }
+
+        let utang = hitungDaftarUtang().find(u => u.id === utangId);
+
+        if(utang && nominal > utang.sisa){
+            let lanjut = confirm("Nominal (Rp " + nominal.toLocaleString("id-ID") + ") melebihi sisa utang (Rp " + utang.sisa.toLocaleString("id-ID") + "). Tetap simpan?");
+            if(!lanjut) return;
+        }
+
+    }
+
+    let entri = {
         id: Date.now() + "_" + Math.random().toString(36).slice(2),
         tanggal: tanggal,
         kas: kasTujuan,
@@ -112,14 +260,28 @@ function simpanTransaksiKas(){
         catatan: catatan,
         sumber: "manual",
         sinkron: false
-    });
+    };
+
+    // Field baru hanya ditambahkan kalau dipakai (Firestore menolak nilai undefined)
+    if(kategori){
+        entri.kategori = kategori;
+    }
+
+    if((kategori === "cicilan-pokok" || kategori === "cicilan-bunga") && utangId){
+        entri.utangId = utangId;
+    }
+
+    kas.push(entri);
 
     simpanStorage();
     tampilSaldo();
+    tampilUtang();
     tampilKas();
 
     document.getElementById("nominalKas").value = "";
     document.getElementById("catatanKas").value = "";
+    document.getElementById("kategoriKas").value = "";
+    ubahKategoriKas();
 
     sinkronKeFirebase();
 
@@ -194,6 +356,14 @@ function hapusTransaksiKas(id){
     let t = kas.find(x => x.id === id);
     if(!t) return;
 
+    if(t.kategori === "pinjaman"){
+        let adaCicilan = kas.some(x => x.utangId === t.id);
+        if(adaCicilan){
+            alert("Pinjaman ini masih punya catatan cicilan. Hapus dulu cicilannya, baru pinjamannya.");
+            return;
+        }
+    }
+
     let pasangan = t.transferId
         ? kas.filter(x => x.transferId === t.transferId)
         : [t];
@@ -210,6 +380,7 @@ function hapusTransaksiKas(id){
     kas = kas.filter(x => !idYangDihapus.includes(x.id));
     simpanStorage();
     tampilSaldo();
+    tampilUtang();
     tampilKas();
 
     idYangDihapus.forEach(idHapus => antrianHapus.push(idHapus));
@@ -282,6 +453,7 @@ function tampilKas(){
                 <div class="baris-kiri">
                     ${formatTanggalID(t.tanggal)}
                     <span class="label-kas">${labelKas(t.kas)}</span>
+                    ${t.kategori ? `<span class="label-kas label-kategori">${LABEL_KATEGORI[t.kategori] || t.kategori}</span>` : ""}
                     <div class="baris-catatan">${t.catatan || ""}</div>
                 </div>
                 <div>
@@ -344,6 +516,7 @@ async function ambilKasFirebase(){
 
         simpanStorage();
         tampilSaldo();
+        tampilUtang();
         tampilKas();
 
     } catch (err) {
@@ -425,6 +598,7 @@ window.simpanTransaksiKas = simpanTransaksiKas;
 window.transferKas = transferKas;
 window.hapusTransaksiKas = hapusTransaksiKas;
 window.tampilKas = tampilKas;
+window.ubahKategoriKas = ubahKategoriKas;
 
 
 // PROSES ANTRIAN HAPUS DULU, BARU AMBIL DATA FIREBASE (HINDARI BALAPAN/RACE CONDITION)
