@@ -61,11 +61,27 @@ function tampilLabaRugi(){
     let totalKeluar = 0;
 
     let rincianMasuk = {}; // { toko: x, manual: x }
-    let rincianKeluar = { snack: 0, plastik: 0, lainlain: 0, "packing-upah": 0, manual: 0, lainnya: 0 };
+    let rincianKeluar = { snack: 0, plastik: 0, lainlain: 0, "packing-upah": 0, bunga: 0, manual: 0, lainnya: 0 };
+
+    // Di luar laba/rugi: pinjaman masuk, beli aset, cicilan pokok (bukan pemasukan/beban)
+    let luarLabaRugi = { pinjaman: 0, aset: 0, pokok: 0 };
 
     dataPeriode.forEach(t=>{
 
         let nominal = Number(t.nominal || 0);
+
+        if(t.kategori === "pinjaman"){
+            luarLabaRugi.pinjaman += nominal;
+            return;
+        }
+        if(t.kategori === "aset"){
+            luarLabaRugi.aset += nominal;
+            return;
+        }
+        if(t.kategori === "cicilan-pokok"){
+            luarLabaRugi.pokok += nominal;
+            return;
+        }
 
         if(t.jenis === "masuk"){
 
@@ -78,7 +94,9 @@ function tampilLabaRugi(){
 
             totalKeluar += nominal;
 
-            if(t.sumber === "belanja"){
+            if(t.kategori === "cicilan-bunga"){
+                rincianKeluar.bunga += nominal;
+            } else if(t.sumber === "belanja"){
                 let kategori = ambilKategoriBelanja(t.sumberId);
                 rincianKeluar[kategori] = (rincianKeluar[kategori] || 0) + nominal;
             } else if(t.sumber === "packing-upah"){
@@ -100,6 +118,7 @@ function tampilLabaRugi(){
         <div class="baris-rincian"><span>🛍️ Belanja Plastik Packing</span><span>Rp ${rincianKeluar.plastik.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>🔧 Belanja Lain-lain</span><span>Rp ${rincianKeluar.lainlain.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>👷 Upah Packing</span><span>Rp ${rincianKeluar["packing-upah"].toLocaleString("id-ID")}</span></div>
+        ${rincianKeluar.bunga > 0 ? `<div class="baris-rincian"><span>🏦 Bunga / Biaya Pinjaman</span><span>Rp ${rincianKeluar.bunga.toLocaleString("id-ID")}</span></div>` : ""}
         <div class="baris-rincian"><span>✍️ Pengeluaran Manual</span><span>Rp ${rincianKeluar.manual.toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.lainnya > 0 ? `<div class="baris-rincian"><span>Lainnya</span><span>Rp ${rincianKeluar.lainnya.toLocaleString("id-ID")}</span></div>` : ""}
     `;
@@ -108,6 +127,17 @@ function tampilLabaRugi(){
         let label = sumber === "toko" ? "🏪 Setoran Toko" : sumber === "manual" ? "✍️ Pemasukan Manual" : sumber;
         return `<div class="baris-rincian"><span>${label}</span><span>Rp ${rincianMasuk[sumber].toLocaleString("id-ID")}</span></div>`;
     }).join("");
+
+    let adaLuar = luarLabaRugi.pinjaman > 0 || luarLabaRugi.aset > 0 || luarLabaRugi.pokok > 0;
+
+    let htmlLuar = adaLuar ? `
+        <div class="ringkasan-besar"><span>Di luar Laba/Rugi</span><span></span></div>
+        <div class="sub-rincian">
+            ${luarLabaRugi.pinjaman > 0 ? `<div class="baris-rincian"><span>🏦 Pinjaman masuk</span><span>Rp ${luarLabaRugi.pinjaman.toLocaleString("id-ID")}</span></div>` : ""}
+            ${luarLabaRugi.aset > 0 ? `<div class="baris-rincian"><span>🏍️ Beli aset</span><span>Rp ${luarLabaRugi.aset.toLocaleString("id-ID")}</span></div>` : ""}
+            ${luarLabaRugi.pokok > 0 ? `<div class="baris-rincian"><span>💳 Cicilan pokok</span><span>Rp ${luarLabaRugi.pokok.toLocaleString("id-ID")}</span></div>` : ""}
+        </div>
+    ` : "";
 
     area.innerHTML = `
         <div class="ringkasan-besar"><span>Total Pemasukan</span><span class="nominal-masuk">+ Rp ${totalMasuk.toLocaleString("id-ID")}</span></div>
@@ -120,6 +150,8 @@ function tampilLabaRugi(){
             <span><b>${labaRugi >= 0 ? "LABA" : "RUGI"}</b></span>
             <span class="${labaRugi >= 0 ? "laba" : "rugi"}">Rp ${Math.abs(labaRugi).toLocaleString("id-ID")}</span>
         </div>
+
+        ${htmlLuar}
     `;
 
 }
