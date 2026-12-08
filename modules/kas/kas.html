@@ -183,8 +183,7 @@
 <option value="">Biasa (pemasukan / pengeluaran)</option>
 <option value="pinjaman">Pinjaman masuk (utang)</option>
 <option value="aset">Beli aset (motor, alat, dll)</option>
-<option value="cicilan-pokok">Bayar cicilan - pokok</option>
-<option value="cicilan-bunga">Bayar cicilan - bunga / biaya</option>
+<option value="cicilan">Bayar cicilan (pokok + bunga)</option>
 </select>
 
 <div id="blokUtangKas" style="display:none;">
@@ -194,6 +193,11 @@
 
 <label>Nominal (Rp)</label>
 <input type="number" id="nominalKas" min="0" placeholder="0">
+
+<div id="blokBungaKas" style="display:none;">
+<label>Bunga / biaya di dalam cicilan (Rp)</label>
+<input type="number" id="bungaKas" min="0" placeholder="0">
+</div>
 
 <label>Catatan</label>
 <input type="text" id="catatanKas" placeholder="misal: hasil jualan, beli bensin, dll">
