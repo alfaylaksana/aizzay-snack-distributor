@@ -26,9 +26,32 @@ if(inputTanggal){
 const LABEL_KATEGORI = {
     "pinjaman": "Pinjaman",
     "aset": "Aset",
+    "cicilan": "Cicilan",
     "cicilan-pokok": "Cicilan pokok",
     "cicilan-bunga": "Bunga/biaya"
 };
+
+
+// PORSI POKOK & BUNGA DARI SATU ENTRI CICILAN
+// "cicilan" = total dibayar (nominal) dengan porsi bunga di field bunga
+// "cicilan-pokok" / "cicilan-bunga" = format lama, tetap dibaca supaya data lama aman
+function porsiCicilan(t){
+
+    let nominal = Number(t.nominal || 0);
+
+    if(t.kategori === "cicilan"){
+        let bunga = Math.min(Math.max(Number(t.bunga || 0), 0), nominal);
+        return { pokok: nominal - bunga, bunga: bunga };
+    }
+    if(t.kategori === "cicilan-pokok"){
+        return { pokok: nominal, bunga: 0 };
+    }
+    if(t.kategori === "cicilan-bunga"){
+        return { pokok: 0, bunga: nominal };
+    }
+    return { pokok: 0, bunga: 0 };
+
+}
 
 
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first)
@@ -78,15 +101,13 @@ function hitungDaftarUtang(){
         .map(p => {
 
             let cicilan = kas.filter(t =>
-                t.kategori === "cicilan-pokok" && t.utangId === p.id
+                t.utangId === p.id && (t.kategori === "cicilan" || t.kategori === "cicilan-pokok")
             );
 
-            let bunga = kas.filter(t =>
-                t.kategori === "cicilan-bunga" && t.utangId === p.id
-            );
+            let semuaBayar = kas.filter(t => t.utangId === p.id);
 
-            let terbayar = cicilan.reduce((s, t)=> s + Number(t.nominal || 0), 0);
-            let totalBunga = bunga.reduce((s, t)=> s + Number(t.nominal || 0), 0);
+            let terbayar = semuaBayar.reduce((s, t)=> s + porsiCicilan(t).pokok, 0);
+            let totalBunga = semuaBayar.reduce((s, t)=> s + porsiCicilan(t).bunga, 0);
             let nominal = Number(p.nominal || 0);
 
             return {
@@ -158,7 +179,9 @@ function ubahKategoriKas(){
         selJenis.disabled = true;
     }
 
-    if(kategori === "cicilan-pokok" || kategori === "cicilan-bunga"){
+    document.getElementById("blokBungaKas").style.display = (kategori === "cicilan") ? "block" : "none";
+
+    if(kategori === "cicilan"){
 
         let daftar = hitungDaftarUtang().filter(u => u.sisa > 0);
 
@@ -166,9 +189,7 @@ function ubahKategoriKas(){
             `<option value="${u.id}">${u.nama} (sisa Rp ${u.sisa.toLocaleString("id-ID")})</option>`
         ).join("");
 
-        if(kategori === "cicilan-bunga"){
-            opsi = `<option value="">(tidak dikaitkan ke utang tertentu)</option>` + opsi;
-        } else if(daftar.length === 0){
+        if(daftar.length === 0){
             opsi = `<option value="">Belum ada utang aktif</option>`;
         }
 
@@ -219,6 +240,7 @@ function simpanTransaksiKas(){
     let catatan = document.getElementById("catatanKas").value.trim();
     let kategori = document.getElementById("kategoriKas").value;
     let utangId = document.getElementById("utangKas").value;
+    let bunga = Number(document.getElementById("bungaKas").value) || 0;
 
     if(!tanggal){
         alert("Tanggal belum diisi");
@@ -235,17 +257,23 @@ function simpanTransaksiKas(){
         return;
     }
 
-    if(kategori === "cicilan-pokok"){
+    if(kategori === "cicilan"){
 
         if(!utangId){
             alert("Pilih dulu cicilan ini untuk utang yang mana");
             return;
         }
 
+        if(bunga < 0 || bunga > nominal){
+            alert("Bunga/biaya tidak boleh kurang dari 0 atau lebih besar dari total cicilan");
+            return;
+        }
+
+        let pokok = nominal - bunga;
         let utang = hitungDaftarUtang().find(u => u.id === utangId);
 
-        if(utang && nominal > utang.sisa){
-            let lanjut = confirm("Nominal (Rp " + nominal.toLocaleString("id-ID") + ") melebihi sisa utang (Rp " + utang.sisa.toLocaleString("id-ID") + "). Tetap simpan?");
+        if(utang && pokok > utang.sisa){
+            let lanjut = confirm("Porsi pokok (Rp " + pokok.toLocaleString("id-ID") + ") melebihi sisa utang (Rp " + utang.sisa.toLocaleString("id-ID") + "). Tetap simpan?");
             if(!lanjut) return;
         }
 
@@ -267,8 +295,9 @@ function simpanTransaksiKas(){
         entri.kategori = kategori;
     }
 
-    if((kategori === "cicilan-pokok" || kategori === "cicilan-bunga") && utangId){
+    if(kategori === "cicilan"){
         entri.utangId = utangId;
+        entri.bunga = bunga;
     }
 
     kas.push(entri);
@@ -281,6 +310,7 @@ function simpanTransaksiKas(){
     document.getElementById("nominalKas").value = "";
     document.getElementById("catatanKas").value = "";
     document.getElementById("kategoriKas").value = "";
+    document.getElementById("bungaKas").value = "";
     ubahKategoriKas();
 
     sinkronKeFirebase();
@@ -454,7 +484,7 @@ function tampilKas(){
                     ${formatTanggalID(t.tanggal)}
                     <span class="label-kas">${labelKas(t.kas)}</span>
                     ${t.kategori ? `<span class="label-kas label-kategori">${LABEL_KATEGORI[t.kategori] || t.kategori}</span>` : ""}
-                    <div class="baris-catatan">${t.catatan || ""}</div>
+                    <div class="baris-catatan">${t.catatan || ""}${t.kategori === "cicilan" ? `<br><small>pokok Rp ${porsiCicilan(t).pokok.toLocaleString("id-ID")} + bunga Rp ${porsiCicilan(t).bunga.toLocaleString("id-ID")}</small>` : ""}</div>
                 </div>
                 <div>
                     <span class="${kelasNominal}">
