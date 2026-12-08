@@ -22,6 +22,15 @@ if(inputTanggal){
     inputTanggal.value = new Date().toISOString().slice(0, 10);
 }
 
+// LABEL KATEGORI UNTUK TAMPILAN
+const LABEL_KATEGORI = {
+    "pinjaman": "Pinjaman",
+    "aset": "Aset",
+    "cicilan-pokok": "Cicilan pokok",
+    "cicilan-bunga": "Bunga/biaya"
+};
+
+
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first)
 tampilSaldo();
 tampilUtang();
@@ -58,15 +67,6 @@ function simpanAntrianHapus(){
 function labelKas(kasKey){
     return kasKey === "usaha" ? "Usaha" : "Pribadi";
 }
-
-
-// LABEL KATEGORI UNTUK TAMPILAN
-const LABEL_KATEGORI = {
-    "pinjaman": "Pinjaman",
-    "aset": "Aset",
-    "cicilan-pokok": "Cicilan pokok",
-    "cicilan-bunga": "Bunga/biaya"
-};
 
 
 // HITUNG DAFTAR UTANG (DITURUNKAN DARI ENTRI KAS, TIDAK ADA KOLEKSI BARU)
