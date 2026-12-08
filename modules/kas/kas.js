@@ -22,6 +22,19 @@ if(inputTanggal){
     inputTanggal.value = new Date().toISOString().slice(0, 10);
 }
 
+// TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), UNTUK FORM TRANSFER
+function tanggalHariIniLokal(){
+    let d = new Date();
+    let bln = String(d.getMonth() + 1).padStart(2, "0");
+    let tgl = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + bln + "-" + tgl;
+}
+
+let inputTanggalTransfer = document.getElementById("tanggalTransfer");
+if(inputTanggalTransfer){
+    inputTanggalTransfer.value = tanggalHariIniLokal();
+}
+
 // LABEL KATEGORI UNTUK TAMPILAN
 const LABEL_KATEGORI = {
     "pinjaman": "Pinjaman",
@@ -336,7 +349,13 @@ function transferKas(){
         return;
     }
 
-    let tanggal = new Date().toISOString().slice(0, 10);
+    let tanggal = document.getElementById("tanggalTransfer").value;
+
+    if(!tanggal){
+        alert("Tanggal transfer belum diisi");
+        return;
+    }
+
     let transferId = Date.now() + "_" + Math.random().toString(36).slice(2);
 
     let catatanKeluar = "Transfer ke Kas " + labelKas(ke) + (catatan ? " - " + catatan : "");
@@ -372,6 +391,7 @@ function transferKas(){
 
     document.getElementById("nominalTransfer").value = "";
     document.getElementById("catatanTransfer").value = "";
+    document.getElementById("tanggalTransfer").value = tanggalHariIniLokal();
 
     alert("Transfer berhasil dicatat");
 
