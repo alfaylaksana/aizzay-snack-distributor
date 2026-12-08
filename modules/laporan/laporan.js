@@ -82,6 +82,14 @@ function tampilLabaRugi(){
             luarLabaRugi.pokok += nominal;
             return;
         }
+        if(t.kategori === "cicilan"){
+            // total cicilan dipecah: pokok di luar laba/rugi, bunga jadi pengeluaran
+            let bunga = Math.min(Math.max(Number(t.bunga || 0), 0), nominal);
+            luarLabaRugi.pokok += nominal - bunga;
+            totalKeluar += bunga;
+            rincianKeluar.bunga += bunga;
+            return;
+        }
 
         if(t.jenis === "masuk"){
 
