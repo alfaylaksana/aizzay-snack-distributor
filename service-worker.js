@@ -1,10 +1,10 @@
 // AIZZAY Snack Distributor
-// Service Worker Versi 0.56
+// Service Worker Versi 0.57
 
 // Awalan nama cache — pembersihan hanya menyentuh cache app ini (cache browser dipakai bersama
 // oleh semua app di domain yang sama). Jangan ubah awalan "aizzay-" tanpa menyesuaikan filter di activate.
 const CACHE_PREFIX = "aizzay-";
-const CACHE_NAME = CACHE_PREFIX + "v56";
+const CACHE_NAME = CACHE_PREFIX + "v57";
 
 const FILES_TO_CACHE = [
   "./",
