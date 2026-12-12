@@ -9,6 +9,16 @@ deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 
+// TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), FORMAT YYYY-MM-DD
+function tanggalHariIniLokal(){
+    let d = new Date();
+    let bln = String(d.getMonth() + 1).padStart(2, "0");
+    let tgl = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + bln + "-" + tgl;
+}
+
+
+
 // DATA PACKING (tiap record = 1 sesi: status "ambil" -> "selesai")
 let packing = JSON.parse(localStorage.getItem("packingAizzay")) || [];
 let antrianHapus = JSON.parse(localStorage.getItem("packingHapusAizzay")) || [];
@@ -21,7 +31,7 @@ let antrianHapusBayar = JSON.parse(localStorage.getItem("packingBayarUpahHapusAi
 // SET TANGGAL DEFAULT HARI INI
 let inputTanggal = document.getElementById("tanggalAmbil");
 if(inputTanggal){
-    inputTanggal.value = new Date().toISOString().slice(0, 10);
+    inputTanggal.value = tanggalHariIniLokal();
 }
 
 // ISI TARIF UPAH DARI LOCAL STORAGE
@@ -97,7 +107,7 @@ async function catatKasOtomatis(sumberModul, sumberId, kasKey, jenis, nominal, c
 
         let entriBaru = {
             id: Date.now() + "_" + Math.random().toString(36).slice(2),
-            tanggal: new Date().toISOString().slice(0, 10),
+            tanggal: tanggalHariIniLokal(),
             kas: kasKey,
             jenis: jenis,
             nominal: nominal,
@@ -597,7 +607,7 @@ function bayarUpah(pekerja){
     }
 
     let idBayar = Date.now() + "_" + Math.random().toString(36).slice(2);
-    let tanggal = new Date().toISOString().slice(0, 10);
+    let tanggal = tanggalHariIniLokal();
 
     bayarUpahList.push({
         id: idBayar,
@@ -652,7 +662,7 @@ function tampilSedangProses(){
             <b>${p.pekerja}</b> - ${ringkasanItems}
             <div class="baris-catatan">Diambil: ${formatTanggalID(p.tanggalAmbil)}${p.catatan ? " — " + p.catatan : ""}</div>
             <label style="margin-top:6px;">Tanggal Selesai</label>
-            <input type="date" class="tglSelesaiInput" id="tglSelesai_${p.id}" value="${new Date().toISOString().slice(0, 10)}">
+            <input type="date" class="tglSelesaiInput" id="tglSelesai_${p.id}" value="${tanggalHariIniLokal()}">
             <button onclick="selesaikanPacking('${p.id}')">✅ Selesaikan</button>
             <button onclick="hapusPacking('${p.id}')">🗑️ Hapus</button>
         </div>
