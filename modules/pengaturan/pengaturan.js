@@ -12,7 +12,8 @@ function exportData(){
         titipan: JSON.parse(localStorage.getItem("titipanAizzay")) || [],
         kas: JSON.parse(localStorage.getItem("kasAizzay")) || [],
         packing: JSON.parse(localStorage.getItem("packingAizzay")) || [],
-        bayarUpahPacking: JSON.parse(localStorage.getItem("packingBayarUpahAizzay")) || []
+        bayarUpahPacking: JSON.parse(localStorage.getItem("packingBayarUpahAizzay")) || [],
+        tarifUpahPacking: Number(localStorage.getItem("packingTarifUpah")) || 0
     };
 
     let teks = JSON.stringify(data, null, 2);
@@ -20,7 +21,12 @@ function exportData(){
     let blob = new Blob([teks], { type: "application/json" });
     let url = URL.createObjectURL(blob);
 
-    let namaFile = "aizzay-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    let sekarang = new Date();
+    let tglLokal = sekarang.getFullYear() + "-" +
+        String(sekarang.getMonth() + 1).padStart(2, "0") + "-" +
+        String(sekarang.getDate()).padStart(2, "0");
+
+    let namaFile = "aizzay-backup-" + tglLokal + ".json";
 
     let a = document.createElement("a");
     a.href = url;
@@ -86,6 +92,7 @@ function importData(event){
                 "Kas: " + (data.kas ? data.kas.length : 0) + " data\n" +
                 "Packing: " + (data.packing ? data.packing.length : 0) + " data\n" +
                 "Bayar Upah Packing: " + (data.bayarUpahPacking ? data.bayarUpahPacking.length : 0) + " data" +
+                (Number(data.tarifUpahPacking) > 0 ? "\nTarif Upah Packing: Rp " + Number(data.tarifUpahPacking).toLocaleString("id-ID") + " per bungkus" : "") +
                 (data.tanggalExport
                     ? "\n\nDiexport pada: " + new Date(data.tanggalExport).toLocaleString("id-ID")
                     : "");
@@ -109,6 +116,7 @@ function importData(event){
             if(data.kas) localStorage.setItem("kasAizzay", JSON.stringify(data.kas));
             if(data.packing) localStorage.setItem("packingAizzay", JSON.stringify(data.packing));
             if(data.bayarUpahPacking) localStorage.setItem("packingBayarUpahAizzay", JSON.stringify(data.bayarUpahPacking));
+            if(Number(data.tarifUpahPacking) > 0) localStorage.setItem("packingTarifUpah", Number(data.tarifUpahPacking));
 
             alert("Import (timpa total) berhasil. Aplikasi akan dimuat ulang.");
 
@@ -133,19 +141,27 @@ function importData(event){
         let hasilPacking = gabungkanArray(packingLama, data.packing || [], "id");
         let hasilBayarUpah = gabungkanArray(bayarUpahLama, data.bayarUpahPacking || [], "id");
 
+        // Tarif upah hanya diisi dari backup kalau di HP ini masih kosong (tarif yang sedang dipakai tidak ditimpa)
+        let tarifLokal = Number(localStorage.getItem("packingTarifUpah")) || 0;
+        let tarifBackup = Number(data.tarifUpahPacking) || 0;
+        let isiTarif = tarifBackup > 0 && tarifLokal <= 0;
+
         let ringkasanGabung =
             "Produk: +" + hasilProduk.jumlahTambahan + " data baru\n" +
             "Belanja: +" + hasilBelanja.jumlahTambahan + " data baru\n" +
             "Toko: +" + hasilTitipan.jumlahTambahan + " data baru\n" +
             "Kas: +" + hasilKas.jumlahTambahan + " data baru\n" +
             "Packing: +" + hasilPacking.jumlahTambahan + " data baru\n" +
-            "Bayar Upah Packing: +" + hasilBayarUpah.jumlahTambahan + " data baru\n\n" +
+            "Bayar Upah Packing: +" + hasilBayarUpah.jumlahTambahan + " data baru\n" +
+            (isiTarif ? "Tarif Upah Packing: diisi Rp " + tarifBackup.toLocaleString("id-ID") + " per bungkus\n" : "") +
+            "\n" +
             "Data yang sudah ada di HP tidak akan diubah.";
 
         let totalTambahan =
             hasilProduk.jumlahTambahan + hasilBelanja.jumlahTambahan +
             hasilTitipan.jumlahTambahan + hasilKas.jumlahTambahan +
-            hasilPacking.jumlahTambahan + hasilBayarUpah.jumlahTambahan;
+            hasilPacking.jumlahTambahan + hasilBayarUpah.jumlahTambahan +
+            (isiTarif ? 1 : 0);
 
         if(totalTambahan === 0){
             alert("Tidak ada data baru untuk ditambahkan — semua data di file ini sudah ada di HP.");
@@ -168,6 +184,7 @@ function importData(event){
         localStorage.setItem("kasAizzay", JSON.stringify(hasilKas.hasil));
         localStorage.setItem("packingAizzay", JSON.stringify(hasilPacking.hasil));
         localStorage.setItem("packingBayarUpahAizzay", JSON.stringify(hasilBayarUpah.hasil));
+        if(isiTarif) localStorage.setItem("packingTarifUpah", tarifBackup);
 
         alert("Gabung data berhasil. Aplikasi akan dimuat ulang.");
 
