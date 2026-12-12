@@ -70,6 +70,7 @@ function porsiCicilan(t){
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first)
 tampilSaldo();
 tampilUtang();
+tampilAset();
 tampilKas();
 
 
@@ -170,6 +171,126 @@ function tampilUtang(){
         </div>
         `).join("")}
     `;
+
+}
+
+
+// PENYUSUTAN BULANAN SATU ENTRI ASET = harga / umur pakai (bulan) x porsi usaha
+// (hanya dihitung kalau umurBulan dan porsiUsaha sudah diatur di entri itu)
+function penyusutanBulanan(t){
+
+    if(t.kategori !== "aset") return 0;
+
+    let umur = Number(t.umurBulan);
+    if(!(umur > 0) || t.porsiUsaha === undefined || t.porsiUsaha === null) return 0;
+
+    let porsi = Math.min(Math.max(Number(t.porsiUsaha), 0), 100);
+
+    return Math.round((Number(t.nominal || 0) / umur) * (porsi / 100));
+
+}
+
+
+// TAMPILKAN DAFTAR ASET (DARI ENTRI KAS BERKATEGORI "aset", KAS USAHA MAUPUN PRIBADI)
+function tampilAset(){
+
+    let kartu = document.getElementById("kartuAset");
+    let area = document.getElementById("daftarAset");
+    if(!kartu || !area) return;
+
+    let daftar = kas
+        .filter(t => t.kategori === "aset")
+        .sort((a, b)=> new Date(b.tanggal) - new Date(a.tanggal));
+
+    if(daftar.length === 0){
+        kartu.style.display = "none";
+        return;
+    }
+
+    kartu.style.display = "block";
+
+    area.innerHTML = daftar.map(t => {
+
+        let diatur = Number(t.umurBulan) > 0 && t.porsiUsaha !== undefined && t.porsiUsaha !== null;
+
+        let infoPenyusutan = diatur
+            ? `<div class="utang-detail"><span>Umur pakai / porsi usaha</span><span>${t.umurBulan} bln / ${t.porsiUsaha}%</span></div>
+               <div class="utang-detail"><span>Penyusutan per bulan</span><span class="utang-sisa">Rp ${penyusutanBulanan(t).toLocaleString("id-ID")}</span></div>`
+            : `<div class="utang-detail"><span>Penyusutan</span><span>Belum diatur</span></div>`;
+
+        return `
+        <div class="baris-utang">
+            <div class="utang-nama">${t.catatan || "(tanpa catatan)"}</div>
+            <div class="utang-detail"><span>${formatTanggalID(t.tanggal)} - ${labelKas(t.kas)}</span><span>Rp ${Number(t.nominal || 0).toLocaleString("id-ID")}</span></div>
+            ${infoPenyusutan}
+            <button onclick="aturPenyusutan('${t.id}')">⚙️ Atur Penyusutan</button>
+        </div>
+        `;
+
+    }).join("");
+
+}
+
+
+// ATUR UMUR PAKAI & PORSI USAHA UNTUK SATU ENTRI ASET
+function aturPenyusutan(id){
+
+    let t = kas.find(x => x.id === id);
+    if(!t || t.kategori !== "aset") return;
+
+    let umurLama = Number(t.umurBulan) > 0 ? t.umurBulan : 60;
+
+    let inputUmur = prompt(
+        "Umur pakai berapa bulan?\n(misal 60 = 5 tahun. Isi 0 untuk menghapus pengaturan penyusutan)",
+        umurLama
+    );
+
+    if(inputUmur === null) return;
+
+    let umur = Number(inputUmur);
+
+    if(isNaN(umur) || umur < 0 || umur > 600 || !Number.isInteger(umur)){
+        alert("Umur pakai harus bilangan bulat 0 sampai 600 bulan");
+        return;
+    }
+
+    if(umur === 0){
+
+        delete t.umurBulan;
+        delete t.porsiUsaha;
+        t.sinkron = false;
+
+        simpanStorage();
+        tampilAset();
+        sinkronKeFirebase();
+        return;
+
+    }
+
+    let porsiLama = (t.porsiUsaha !== undefined && t.porsiUsaha !== null) ? t.porsiUsaha : 70;
+
+    let inputPorsi = prompt(
+        "Berapa persen dipakai untuk usaha? (0 sampai 100)",
+        porsiLama
+    );
+
+    if(inputPorsi === null) return;
+
+    let porsi = Number(inputPorsi);
+
+    if(inputPorsi.toString().trim() === "" || isNaN(porsi) || porsi < 0 || porsi > 100){
+        alert("Porsi usaha harus angka 0 sampai 100");
+        return;
+    }
+
+    t.umurBulan = umur;
+    t.porsiUsaha = porsi;
+    t.sinkron = false;
+
+    simpanStorage();
+    tampilAset();
+
+    sinkronKeFirebase();
 
 }
 
@@ -318,6 +439,7 @@ function simpanTransaksiKas(){
     simpanStorage();
     tampilSaldo();
     tampilUtang();
+    tampilAset();
     tampilKas();
 
     document.getElementById("nominalKas").value = "";
@@ -431,6 +553,7 @@ function hapusTransaksiKas(id){
     simpanStorage();
     tampilSaldo();
     tampilUtang();
+    tampilAset();
     tampilKas();
 
     idYangDihapus.forEach(idHapus => antrianHapus.push(idHapus));
@@ -567,6 +690,7 @@ async function ambilKasFirebase(){
         simpanStorage();
         tampilSaldo();
         tampilUtang();
+        tampilAset();
         tampilKas();
 
     } catch (err) {
@@ -649,6 +773,7 @@ window.transferKas = transferKas;
 window.hapusTransaksiKas = hapusTransaksiKas;
 window.tampilKas = tampilKas;
 window.ubahKategoriKas = ubahKategoriKas;
+window.aturPenyusutan = aturPenyusutan;
 
 
 // PROSES ANTRIAN HAPUS DULU, BARU AMBIL DATA FIREBASE (HINDARI BALAPAN/RACE CONDITION)
