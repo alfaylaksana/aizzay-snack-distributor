@@ -9,6 +9,16 @@ deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 
+// TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), FORMAT YYYY-MM-DD
+function tanggalHariIniLokal(){
+    let d = new Date();
+    let bln = String(d.getMonth() + 1).padStart(2, "0");
+    let tgl = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + bln + "-" + tgl;
+}
+
+
+
 // DATA TITIPAN (tiap record = 1 sesi kirim ke toko, bisa disettle belakangan)
 let titipan = JSON.parse(localStorage.getItem("titipanAizzay")) || [];
 
@@ -1093,7 +1103,7 @@ async function catatKasOtomatis(sumberModul, sumberId, kasKey, jenis, nominal, c
 
         let entriBaru = {
             id: Date.now() + "_" + Math.random().toString(36).slice(2),
-            tanggal: tanggalTransaksi || new Date().toISOString().slice(0, 10),
+            tanggal: tanggalTransaksi || tanggalHariIniLokal(),
             kas: kasKey,
             jenis: jenis,
             nominal: nominal,
@@ -1192,7 +1202,7 @@ function simpanSettle(){
     }
 
     t.status = "selesai";
-    t.tanggalSettle = new Date().toISOString().slice(0,10);
+    t.tanggalSettle = tanggalHariIniLokal();
     t.itemsSettle = itemsSettle;
     t.totalUangSettle = total;
     t.statusBayar = statusBayar;
