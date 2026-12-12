@@ -76,7 +76,7 @@ function isiDaftarProdukDropdown(){
     daftar.innerHTML = "";
 
     produkList.forEach(p=>{
-        daftar.innerHTML += `<option value="${p.kode}">${p.nama}</option>`;
+        daftar.innerHTML += `<option value="${String(p.kode || "").trim()}">${p.nama}</option>`;
     });
 
 }
@@ -222,11 +222,11 @@ function hapusBarisKirim(idBaris){
 // OTOMATIS ISI NAMA & HARGA TOKO DARI MASTER PRODUK
 function isiOtomatisBarisKirim(inputKode){
 
-    let kode = inputKode.value.toUpperCase();
+    let kode = inputKode.value.trim().toUpperCase();
 
     let produkList = JSON.parse(localStorage.getItem("produkAizzay")) || [];
 
-    let ditemukan = produkList.find(p => p.kode === kode);
+    let ditemukan = produkList.find(p => String(p.kode || "").trim() === kode);
 
     let baris = inputKode.closest(".baris-item");
 
@@ -726,7 +726,7 @@ function simpanKirim(){
 
     barisItem.forEach(baris=>{
 
-        let kode = baris.querySelector(".kodeItem").value.toUpperCase();
+        let kode = baris.querySelector(".kodeItem").value.trim().toUpperCase();
         let nama = baris.querySelector(".namaItem").value;
         let jumlahKirim = Number(baris.querySelector(".jumlahItem").value);
         let hargaToko = Number(baris.querySelector(".hargaItem").value);
