@@ -208,8 +208,18 @@ function isiDaftarProdukDropdown(){
 function labelKategori(kategori){
     if(kategori === "snack") return "🍿 Snack";
     if(kategori === "plastik") return "🛍️ Plastik";
+    if(kategori === "sambal") return "🌶️ Sambal Saset";
+    if(kategori === "bbm") return "⛽ BBM";
     if(kategori === "lainlain") return "🔧 Lain-lain";
     return kategori;
+}
+
+
+// TEKS PLACEHOLDER JUMLAH & HARGA SESUAI KATEGORI
+function placeholderKategori(kategori){
+    if(kategori === "snack") return { jumlah: "Bal", harga: "Harga/Bal" };
+    if(kategori === "bbm") return { jumlah: "Liter", harga: "Harga/Liter" };
+    return { jumlah: "Jumlah", harga: "Harga Satuan" };
 }
 
 
@@ -221,13 +231,17 @@ function tampilPetunjukKategori(){
 
     if(kategori === "snack"){
         petunjuk.textContent = "Isi Kode (dari Master Produk), Nama, Bal, Harga/Bal seperti biasa.";
+    } else if(kategori === "bbm"){
+        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Pertalite / Pertamax), jumlah Liter, dan Harga per liter.";
+    } else if(kategori === "sambal"){
+        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Sambal saset), Jumlah, dan Harga satuan.";
     } else {
         petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Plastik 1kg / Bensin), Jumlah, dan Harga satuan.";
     }
 
     // Update placeholder baris-baris item yang sudah terlanjur ada di form
-    let placeholderJumlah = kategori === "snack" ? "Bal" : "Jumlah";
-    let placeholderHarga = kategori === "snack" ? "Harga/Bal" : "Harga Satuan";
+    let placeholderJumlah = placeholderKategori(kategori).jumlah;
+    let placeholderHarga = placeholderKategori(kategori).harga;
 
     document.querySelectorAll(".baris-item").forEach(baris=>{
         baris.querySelector(".jumlahItem").placeholder = placeholderJumlah;
@@ -247,8 +261,8 @@ function tambahBarisItem(){
         ? document.getElementById("kategoriBelanja").value
         : "snack";
 
-    let placeholderJumlah = kategori === "snack" ? "Bal" : "Jumlah";
-    let placeholderHarga = kategori === "snack" ? "Harga/Bal" : "Harga Satuan";
+    let placeholderJumlah = placeholderKategori(kategori).jumlah;
+    let placeholderHarga = placeholderKategori(kategori).harga;
 
     let html = `
     <div class="baris-item" id="${idBaris}">
@@ -634,7 +648,7 @@ function simpanKulakan(){
         let jumlahBal = Number(baris.querySelector(".jumlahItem").value);
         let hargaPerBal = Number(baris.querySelector(".hargaItem").value);
 
-        // Untuk kategori Snack: kode wajib. Untuk Plastik/Lain-lain: kode boleh kosong, cukup Nama+Jumlah+Harga
+        // Untuk kategori Snack: kode wajib. Untuk Plastik/Sambal/BBM/Lain-lain: kode boleh kosong, cukup Nama+Jumlah+Harga
         let syaratTerpenuhi = kategori === "snack"
             ? (kode && jumlahBal && hargaPerBal)
             : (nama && jumlahBal && hargaPerBal);
@@ -711,6 +725,8 @@ function simpanKulakan(){
     let labelJenisBelanja =
         kategori === "snack" ? "Kulakan" :
         kategori === "plastik" ? "Belanja Plastik" :
+        kategori === "sambal" ? "Belanja Sambal Saset" :
+        kategori === "bbm" ? "Belanja BBM" :
         "Belanja Lain-lain";
 
     catatKasOtomatis(
@@ -877,6 +893,8 @@ function lunasBelanja(index){
     let labelJenisPelunasan =
         belanja[index].kategori === "snack" || !belanja[index].kategori ? "Pelunasan kulakan" :
         belanja[index].kategori === "plastik" ? "Pelunasan belanja plastik" :
+        belanja[index].kategori === "sambal" ? "Pelunasan belanja sambal saset" :
+        belanja[index].kategori === "bbm" ? "Pelunasan belanja BBM" :
         "Pelunasan belanja lain-lain";
 
     catatKasOtomatis(
