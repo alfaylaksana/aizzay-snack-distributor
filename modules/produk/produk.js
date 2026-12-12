@@ -12,6 +12,9 @@ deleteDoc
 let produk = JSON.parse(localStorage.getItem("produkAizzay")) || [];
 let antrianHapus = JSON.parse(localStorage.getItem("produkHapusAizzay")) || [];
 
+// KODE ASLI PRODUK YANG SEDANG DIEDIT (kode = ID dokumen di Firebase, jadi kalau kode berubah dokumen lama harus dihapus)
+let kodeAsliEdit = null;
+
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first, langsung kelihatan tanpa nunggu internet)
 tampilProduk();
 
@@ -228,6 +231,7 @@ function simpanProduk(){
         kode: document
             .getElementById("kode")
             .value
+            .trim()
             .toUpperCase(),
 
         nama: document
@@ -299,6 +303,18 @@ function simpanProduk(){
     }
 
 
+    // KALAU KODE BERUBAH SAAT EDIT (misal spasi dibuang), DOKUMEN LAMA DI FIREBASE IKUT DIHAPUS
+    // supaya tidak muncul lagi sebagai produk dobel setelah sinkron
+    let kodeLamaDihapus = false;
+
+    if(kodeAsliEdit !== null && kodeAsliEdit !== data.kode){
+        antrianHapus.push(kodeAsliEdit);
+        simpanAntrianHapus();
+        kodeLamaDihapus = true;
+    }
+
+    kodeAsliEdit = null;
+
     produk.push(data);
 
     simpanStorage();
@@ -309,6 +325,10 @@ function simpanProduk(){
 
     sinkronKeFirebase();
 
+    if(kodeLamaDihapus){
+        prosesAntrianHapus();
+    }
+
 }
 
 
@@ -317,6 +337,8 @@ function simpanProduk(){
 function editProduk(index){
 
     let p = produk[index];
+
+    kodeAsliEdit = p.kode;
 
     document.getElementById("kode").value = p.kode;
     document.getElementById("nama").value = p.nama;
