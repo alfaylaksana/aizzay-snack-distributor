@@ -48,6 +48,39 @@ function ambilKategoriBelanja(sumberId){
     return rec ? (rec.kategori || "snack") : "lainnya";
 }
 
+// PENYUSUTAN ASET UNTUK SATU BULAN LAPORAN
+// Dari entri Kas kategori "aset" (dompet usaha maupun pribadi) yang sudah diatur umur pakai & porsi usahanya.
+// Berjalan mulai bulan pembelian selama umurBulan bulan. Tidak mengubah saldo Kas.
+function hitungPenyusutanBulan(kas, periode){
+
+    if(!periode) return 0;
+
+    let indeksLaporan = periode.tahun * 12 + (periode.bulan - 1);
+    let total = 0;
+
+    kas.forEach(t=>{
+
+        if(t.kategori !== "aset" || !t.tanggal) return;
+
+        let umur = Number(t.umurBulan);
+        if(!(umur > 0) || t.porsiUsaha === undefined || t.porsiUsaha === null) return;
+
+        let d = new Date(t.tanggal);
+        let indeksBeli = d.getFullYear() * 12 + d.getMonth();
+        let selisih = indeksLaporan - indeksBeli;
+
+        if(selisih < 0 || selisih >= umur) return;
+
+        let porsi = Math.min(Math.max(Number(t.porsiUsaha), 0), 100);
+        total += Math.round((Number(t.nominal || 0) / umur) * (porsi / 100));
+
+    });
+
+    return total;
+
+}
+
+
 function tampilLabaRugi(){
 
     let area = document.getElementById("laporanLabaRugi");
@@ -67,7 +100,7 @@ function tampilLabaRugi(){
     let totalKeluar = 0;
 
     let rincianMasuk = {}; // { toko: x, manual: x }
-    let rincianKeluar = { snack: 0, plastik: 0, lainlain: 0, "packing-upah": 0, bunga: 0, manual: 0, lainnya: 0 };
+    let rincianKeluar = { snack: 0, plastik: 0, lainlain: 0, "packing-upah": 0, bunga: 0, penyusutan: 0, manual: 0, lainnya: 0 };
 
     // Di luar laba/rugi: pinjaman masuk, beli aset, cicilan pokok (bukan pemasukan/beban)
     let luarLabaRugi = { pinjaman: 0, aset: 0, pokok: 0 };
@@ -125,6 +158,10 @@ function tampilLabaRugi(){
 
     });
 
+    // BEBAN PENYUSUTAN ASET (bukan uang keluar, jadi hanya masuk hitungan laba/rugi)
+    rincianKeluar.penyusutan = hitungPenyusutanBulan(kas, periode);
+    totalKeluar += rincianKeluar.penyusutan;
+
     let labaRugi = totalMasuk - totalKeluar;
 
     let htmlRincianKeluar = `
@@ -133,6 +170,7 @@ function tampilLabaRugi(){
         <div class="baris-rincian"><span>🔧 Belanja Lain-lain</span><span>Rp ${rincianKeluar.lainlain.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>👷 Upah Packing</span><span>Rp ${rincianKeluar["packing-upah"].toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.bunga > 0 ? `<div class="baris-rincian"><span>🏦 Bunga / Biaya Pinjaman</span><span>Rp ${rincianKeluar.bunga.toLocaleString("id-ID")}</span></div>` : ""}
+        ${rincianKeluar.penyusutan > 0 ? `<div class="baris-rincian"><span>📉 Penyusutan Aset <small>(tidak mengurangi kas)</small></span><span>Rp ${rincianKeluar.penyusutan.toLocaleString("id-ID")}</span></div>` : ""}
         <div class="baris-rincian"><span>✍️ Pengeluaran Manual</span><span>Rp ${rincianKeluar.manual.toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.lainnya > 0 ? `<div class="baris-rincian"><span>Lainnya</span><span>Rp ${rincianKeluar.lainnya.toLocaleString("id-ID")}</span></div>` : ""}
     `;
