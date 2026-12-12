@@ -187,7 +187,7 @@ function isiDaftarProdukDropdown(){
     daftar.innerHTML = "";
 
     produkList.forEach(p=>{
-        daftar.innerHTML += `<option value="${p.kode}">${p.nama}</option>`;
+        daftar.innerHTML += `<option value="${String(p.kode || "").trim()}">${p.nama}</option>`;
     });
 
 }
@@ -274,11 +274,11 @@ function hapusBarisItem(idBaris){
 // OTOMATIS ISI NAMA PRODUK KALAU KODE COCOK DENGAN MASTER PRODUK (per baris)
 function isiNamaOtomatisBaris(inputKode){
 
-    let kode = inputKode.value.toUpperCase();
+    let kode = inputKode.value.trim().toUpperCase();
 
     let produkList = JSON.parse(localStorage.getItem("produkAizzay")) || [];
 
-    let ditemukan = produkList.find(p => p.kode === kode);
+    let ditemukan = produkList.find(p => String(p.kode || "").trim() === kode);
 
     let baris = inputKode.closest(".baris-item");
 
@@ -619,7 +619,7 @@ function simpanKulakan(){
 
     barisItem.forEach(baris=>{
 
-        let kode = baris.querySelector(".kodeItem").value.toUpperCase();
+        let kode = baris.querySelector(".kodeItem").value.trim().toUpperCase();
         let nama = baris.querySelector(".namaItem").value;
         let jumlahBal = Number(baris.querySelector(".jumlahItem").value);
         let hargaPerBal = Number(baris.querySelector(".hargaItem").value);
