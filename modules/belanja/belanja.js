@@ -9,6 +9,29 @@ deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 
+// DAFTAR JENIS PLASTIK PACKING (muncul sebagai pilihan saat kategori Plastik dipilih)
+// Kalau ada ukuran baru yang sering dibeli, tambahkan di sini.
+const JENIS_PLASTIK = [
+    "Plastik 13x25x0,10",
+    "Standing pouch 12x20",
+    "Standing pouch 10x17,5",
+    "Standing pouch 9x15"
+];
+
+
+// DAFTAR JENIS BBM (muncul sebagai pilihan saat kategori BBM dipilih)
+const JENIS_BBM = [
+    "Pertalite",
+    "Pertamax"
+];
+
+// KATEGORI YANG PUNYA PILIHAN JENIS (dropdown + opsi "Lainnya (ketik sendiri)")
+const JENIS_PRESET = {
+    plastik: { label: "jenis plastik", daftar: JENIS_PLASTIK },
+    bbm: { label: "jenis BBM", daftar: JENIS_BBM }
+};
+
+
 // TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), FORMAT YYYY-MM-DD
 function tanggalHariIniLokal(){
     let d = new Date();
@@ -141,6 +164,8 @@ function muatDraft(){
         tambahBarisItem();
     }
 
+    aturSemuaBarisPreset();
+
 }
 
 
@@ -215,6 +240,174 @@ function labelKategori(kategori){
 }
 
 
+// ATUR TAMPILAN SATU BARIS ITEM
+// - Kategori Plastik / BBM: tampilkan dropdown jenis (Kode disembunyikan). Kolom Nama hanya muncul
+//   kalau memilih "Lainnya" atau nama yang tersimpan bukan salah satu jenis di daftar.
+// - Kategori lain (kecuali Snack): kolom Nama bisa diketik bebas dengan saran dari nota sebelumnya.
+function aturBarisPreset(baris){
+
+    if(!baris) return;
+
+    let kategori = document.getElementById("kategoriBelanja").value;
+    let kode = baris.querySelector(".kodeItem");
+    let nama = baris.querySelector(".namaItem");
+    let pilih = baris.querySelector(".pilihJenis");
+    let preset = JENIS_PRESET[kategori];
+
+    // Saran nama barang dari nota sebelumnya (tidak untuk Snack, karena namanya dari Master Produk)
+    if(kategori === "snack"){
+        nama.removeAttribute("list");
+    } else {
+        nama.setAttribute("list", "saranNamaBelanja");
+    }
+
+    if(!preset){
+        pilih.style.display = "none";
+        kode.style.display = "";
+        nama.style.display = "";
+        nama.placeholder = "Nama Produk";
+        return;
+    }
+
+    // Susun ulang isi dropdown kalau kategorinya berubah
+    if(pilih.dataset.kategori !== kategori){
+        pilih.innerHTML =
+            `<option value="">Pilih ${preset.label}</option>` +
+            preset.daftar.map(j => `<option value="${j}">${j}</option>`).join("") +
+            `<option value="__lainnya">Lainnya (ketik sendiri)</option>`;
+        pilih.dataset.kategori = kategori;
+        pilih.value = "";
+    }
+
+    kode.style.display = "none";
+    pilih.style.display = "";
+    nama.placeholder = "Ketik " + preset.label;
+
+    let namaSekarang = nama.value.trim();
+
+    if(preset.daftar.includes(namaSekarang)){
+        pilih.value = namaSekarang;
+        nama.style.display = "none";
+    } else if(namaSekarang){
+        pilih.value = "__lainnya";
+        nama.style.display = "";
+    } else {
+        if(pilih.value !== "__lainnya") pilih.value = "";
+        nama.style.display = pilih.value === "__lainnya" ? "" : "none";
+    }
+
+}
+
+
+function aturSemuaBarisPreset(){
+    document.querySelectorAll(".baris-item").forEach(aturBarisPreset);
+}
+
+
+// SAAT JENIS (PLASTIK / BBM) DIPILIH DI DROPDOWN
+function pilihJenisPreset(sel){
+
+    let baris = sel.closest(".baris-item");
+    let nama = baris.querySelector(".namaItem");
+
+    if(sel.value === "__lainnya"){
+        nama.value = "";
+        nama.style.display = "";
+        nama.focus();
+    } else {
+        nama.value = sel.value;
+        nama.style.display = "none";
+    }
+
+    simpanDraft();
+
+}
+
+
+// AMANKAN TEKS UNTUK DIPAKAI DI ATRIBUT HTML (value="...")
+function escapeAtribut(teks){
+    return String(teks).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+
+// PERBARUI SARAN KETIK SENDIRI SESUAI KATEGORI YANG DIPILIH:
+// - Supplier: yang pernah dipakai di kategori yang sama (paling sering di atas).
+//   Untuk selain BBM, "Grosir Lokal" dan "Shopee" tetap tersedia.
+// - Nama barang (selain Snack): yang pernah dibeli di kategori yang sama, di luar jenis yang sudah ada di dropdown.
+function perbaruiSaranBelanja(){
+
+    let kategori = document.getElementById("kategoriBelanja").value;
+
+    // ----- SUPPLIER -----
+    let hitungSupplier = {};
+
+    belanja.forEach(b=>{
+        if((b.kategori || "snack") !== kategori) return;
+        let s = String(b.supplier || "").trim();
+        if(!s) return;
+        hitungSupplier[s] = (hitungSupplier[s] || 0) + 1;
+    });
+
+    let daftarSupplier = Object.keys(hitungSupplier)
+        .sort((a, c)=> hitungSupplier[c] - hitungSupplier[a]);
+
+    if(kategori !== "bbm"){
+        ["Grosir Lokal", "Shopee"].forEach(s=>{
+            if(!daftarSupplier.includes(s)) daftarSupplier.push(s);
+        });
+    }
+
+    let dlSupplier = document.getElementById("daftarSupplier");
+    if(dlSupplier){
+        dlSupplier.innerHTML = daftarSupplier
+            .map(s => `<option value="${escapeAtribut(s)}">`)
+            .join("");
+    }
+
+    let inputSupplier = document.getElementById("supplierBelanja");
+    if(inputSupplier){
+        inputSupplier.placeholder = kategori === "bbm"
+            ? "SPBU / Pom (ketik sendiri)"
+            : "Supplier";
+    }
+
+    // ----- NAMA BARANG -----
+    let dlNama = document.getElementById("saranNamaBelanja");
+
+    if(!dlNama){
+        dlNama = document.createElement("datalist");
+        dlNama.id = "saranNamaBelanja";
+        document.body.appendChild(dlNama);
+    }
+
+    let hitungNama = {};
+    let sudahAda = (JENIS_PRESET[kategori] ? JENIS_PRESET[kategori].daftar : []);
+
+    if(kategori !== "snack"){
+
+        belanja.forEach(b=>{
+
+            if((b.kategori || "snack") !== kategori) return;
+
+            ambilItems(b).forEach(it=>{
+                let n = String(it.nama || "").trim();
+                if(!n || sudahAda.includes(n)) return;
+                hitungNama[n] = (hitungNama[n] || 0) + 1;
+            });
+
+        });
+
+    }
+
+    dlNama.innerHTML = Object.keys(hitungNama)
+        .sort((a, c)=> hitungNama[c] - hitungNama[a])
+        .slice(0, 40)
+        .map(n => `<option value="${escapeAtribut(n)}">`)
+        .join("");
+
+}
+
+
 // TEKS PLACEHOLDER JUMLAH & HARGA SESUAI KATEGORI
 function placeholderKategori(kategori){
     if(kategori === "snack") return { jumlah: "Bal", harga: "Harga/Bal" };
@@ -232,11 +425,13 @@ function tampilPetunjukKategori(){
     if(kategori === "snack"){
         petunjuk.textContent = "Isi Kode (dari Master Produk), Nama, Bal, Harga/Bal seperti biasa.";
     } else if(kategori === "bbm"){
-        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Pertalite / Pertamax), jumlah Liter, dan Harga per liter.";
+        petunjuk.textContent = "Pilih jenis BBM (Pertalite / Pertamax), lalu isi Liter dan Harga per liter. Supplier diisi nama pom (ketik sendiri, nanti muncul sebagai saran).";
+    } else if(kategori === "plastik"){
+        petunjuk.textContent = "Pilih jenis plastik, lalu isi Jumlah dan Harga satuan. Pilih 'Lainnya' untuk ukuran yang belum ada di daftar.";
     } else if(kategori === "sambal"){
-        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Sambal saset), Jumlah, dan Harga satuan.";
+        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Sambal saset), Jumlah, dan Harga satuan. Nama yang pernah dibeli muncul sebagai saran.";
     } else {
-        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Plastik 1kg / Bensin), Jumlah, dan Harga satuan.";
+        petunjuk.textContent = "Kode boleh dikosongkan. Isi Nama (misal: Lakban / Gunting), Jumlah, dan Harga satuan. Nama yang pernah dibeli muncul sebagai saran.";
     }
 
     // Update placeholder baris-baris item yang sudah terlanjur ada di form
@@ -247,6 +442,9 @@ function tampilPetunjukKategori(){
         baris.querySelector(".jumlahItem").placeholder = placeholderJumlah;
         baris.querySelector(".hargaItem").placeholder = placeholderHarga;
     });
+
+    perbaruiSaranBelanja();
+    aturSemuaBarisPreset();
 
 }
 
@@ -267,6 +465,7 @@ function tambahBarisItem(){
     let html = `
     <div class="baris-item" id="${idBaris}">
         <input list="daftarProdukBelanja" class="kodeItem" placeholder="Kode" onchange="isiNamaOtomatisBaris(this)">
+        <select class="pilihJenis" style="display:none" onchange="pilihJenisPreset(this)"></select>
         <input class="namaItem" placeholder="Nama Produk">
         <input class="jumlahItem" type="number" step="0.1" placeholder="${placeholderJumlah}">
         <input class="hargaItem" type="number" placeholder="${placeholderHarga}">
@@ -277,6 +476,8 @@ function tambahBarisItem(){
     document
         .getElementById("daftarItemInput")
         .insertAdjacentHTML("beforeend", html);
+
+    aturBarisPreset(document.getElementById(idBaris));
 
     simpanDraft();
 
@@ -756,6 +957,7 @@ function simpanKulakan(){
     toggleJumlahDibayar();
     document.getElementById("daftarItemInput").innerHTML = "";
     tambahBarisItem();
+    perbaruiSaranBelanja();
 
     sinkronKeFirebase();
 
@@ -802,6 +1004,8 @@ function editBelanja(index){
     if(items.length === 0){
         tambahBarisItem();
     }
+
+    aturSemuaBarisPreset();
 
     belanja.splice(index,1);
 
@@ -1007,6 +1211,7 @@ window.isiNamaOtomatisBaris = isiNamaOtomatisBaris;
 window.toggleJumlahDibayar = toggleJumlahDibayar;
 window.toggleRekap = toggleRekap;
 window.tampilPetunjukKategori = tampilPetunjukKategori;
+window.pilihJenisPreset = pilihJenisPreset;
 
 
 // MULAI MEMBACA FIREBASE, LALU COBA KIRIM SISA DATA YANG BELUM TERSINKRON
