@@ -1,3 +1,9 @@
+
+// BANDINGKAN DUA KODE PRODUK TANPA MEMPEDULIKAN SPASI DI DEPAN/BELAKANG ("MSP " dianggap sama dengan "MSP")
+function samaKode(a, b){
+    return String(a || "").trim() === String(b || "").trim();
+}
+
 // LAPORAN - GABUNGAN DARI KAS, TOKO, BELANJA, PACKING
 // Modul ini hanya MEMBACA data dari modul lain, tidak menulis apa pun.
 
@@ -279,13 +285,13 @@ function tampilRekapStok(){
         let totalBeliBal = 0;
         belanja.forEach(b=>{
             ambilItemsBelanja(b).forEach(it=>{
-                if(it.kode === kode) totalBeliBal += Number(it.jumlahBal || 0);
+                if(samaKode(it.kode, kode)) totalBeliBal += Number(it.jumlahBal || 0);
             });
         });
         let totalDiambilPacking = 0;
         packing.forEach(pk=>{
             ambilItemsPacking(pk).forEach(it=>{
-                if(it.kode === kode) totalDiambilPacking += Number(it.balDipakai || 0);
+                if(samaKode(it.kode, kode)) totalDiambilPacking += Number(it.balDipakai || 0);
             });
         });
         let stokBal = totalBeliBal - totalDiambilPacking;
@@ -294,14 +300,14 @@ function tampilRekapStok(){
         let totalHasilPacking = 0;
         packing.filter(pk => pk.status === "selesai").forEach(pk=>{
             ambilItemsPacking(pk).forEach(it=>{
-                if(it.kode === kode) totalHasilPacking += Number(it.hasilBungkus || 0);
+                if(samaKode(it.kode, kode)) totalHasilPacking += Number(it.hasilBungkus || 0);
             });
         });
 
         let totalDikirimSemua = 0;
         titipan.forEach(t=>{
             (t.items || []).forEach(it=>{
-                if(it.kode === kode) totalDikirimSemua += Number(it.jumlahKirim || 0);
+                if(samaKode(it.kode, kode)) totalDikirimSemua += Number(it.jumlahKirim || 0);
             });
         });
 
@@ -311,7 +317,7 @@ function tampilRekapStok(){
         let stokDiToko = 0;
         titipan.filter(t => t.status !== "selesai").forEach(t=>{
             (t.items || []).forEach(it=>{
-                if(it.kode === kode) stokDiToko += Number(it.jumlahKirim || 0);
+                if(samaKode(it.kode, kode)) stokDiToko += Number(it.jumlahKirim || 0);
             });
         });
 
