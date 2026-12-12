@@ -8,6 +8,12 @@ function samaKode(a, b){
 // Modul ini hanya MEMBACA data dari modul lain, tidak menulis apa pun.
 
 // SET BULAN DEFAULT = BULAN BERJALAN
+// URUTAN RINCIAN PER JENIS DI LAPORAN (harus sama dengan daftar di belanja.js; jenis lain tampil di bawahnya)
+const URUTAN_RINCIAN = {
+    plastik: ["Plastik 13x25x0,10", "Standing pouch 12x20", "Standing pouch 10x17,5", "Standing pouch 9x15"],
+    bbm: ["Pertalite", "Pertamax"]
+};
+
 let inputBulan = document.getElementById("bulanLaporan");
 if(inputBulan){
     let sekarang = new Date();
@@ -47,12 +53,6 @@ function ambilKategoriBelanja(sumberId){
     let rec = belanja.find(b => b.id === sumberId);
     return rec ? (rec.kategori || "snack") : "lainnya";
 }
-
-// URUTAN RINCIAN PER JENIS DI LAPORAN (harus sama dengan daftar di belanja.js; jenis lain tampil di bawahnya)
-const URUTAN_RINCIAN = {
-    plastik: ["Plastik 13x25x0,10", "Standing pouch 12x20", "Standing pouch 10x17,5", "Standing pouch 9x15"],
-    bbm: ["Pertalite", "Pertamax"]
-};
 
 function kunciNama(nama){
     return String(nama || "").trim().replace(/\s+/g, " ").toLowerCase();
