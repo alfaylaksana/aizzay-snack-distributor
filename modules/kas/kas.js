@@ -19,7 +19,7 @@ let antrianHapus = JSON.parse(localStorage.getItem("kasHapusAizzay")) || [];
 // SET TANGGAL DEFAULT HARI INI
 let inputTanggal = document.getElementById("tanggalKas");
 if(inputTanggal){
-    inputTanggal.value = new Date().toISOString().slice(0, 10);
+    inputTanggal.value = tanggalHariIniLokal();
 }
 
 // TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), UNTUK FORM TRANSFER
