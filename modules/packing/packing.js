@@ -39,6 +39,12 @@ tampilUpahPekerja();
 tampilPacking();
 
 
+// BANDINGKAN DUA KODE PRODUK TANPA MEMPEDULIKAN SPASI DI DEPAN/BELAKANG ("MU " dianggap sama dengan "MU")
+function samaKode(a, b){
+    return String(a || "").trim() === String(b || "").trim();
+}
+
+
 // UBAH FORMAT TANGGAL DARI YYYY-MM-DD (input HTML) JADI DD-MM-YYYY (tampilan)
 function formatTanggalID(tgl){
     if(!tgl) return "";
@@ -158,7 +164,7 @@ function hitungTotalBeli(kode){
 
     belanja.forEach(b=>{
         ambilItemsBelanja(b).forEach(it=>{
-            if(it.kode === kode){
+            if(samaKode(it.kode, kode)){
                 total += Number(it.jumlahBal || 0);
             }
         });
@@ -199,7 +205,7 @@ function hitungTotalDipacking(kode){
 
     packing.forEach(p=>{
         ambilItemsPacking(p).forEach(it=>{
-            if(it.kode === kode){
+            if(samaKode(it.kode, kode)){
                 total += Number(it.balDipakai || 0);
             }
         });
@@ -218,7 +224,7 @@ function hitungStokBal(kode){
 
 function ambilProdukByKode(kode){
     let produkList = JSON.parse(localStorage.getItem("produkAizzay")) || [];
-    return produkList.find(p => p.kode === kode);
+    return produkList.find(p => samaKode(p.kode, kode));
 }
 
 
@@ -366,7 +372,7 @@ function catatAmbilPacking(){
     let items = [];
 
     document.querySelectorAll("#daftarItemAmbil .baris-item-ambil").forEach(baris=>{
-        let kode = baris.querySelector(".produkItemAmbil").value;
+        let kode = baris.querySelector(".produkItemAmbil").value.trim();
         let bal = Number(baris.querySelector(".balItemAmbil").value);
         if(kode && bal > 0){
             let p = ambilProdukByKode(kode);
@@ -771,7 +777,7 @@ function debugStokBal(kode){
     let cocok = [];
     belanjaMentah.forEach(b=>{
         ambilItemsBelanja(b).forEach(it=>{
-            if(it.kode === kode){
+            if(samaKode(it.kode, kode)){
                 cocok.push((formatTanggalID(b.tanggal) || "?") + " : " + it.jumlahBal + " bal");
             }
         });
@@ -781,12 +787,12 @@ function debugStokBal(kode){
     let totalDipacking = hitungTotalDipacking(kode);
     let stokAkhir = totalBeli - totalDipacking;
 
-    let recordPacking = packing.filter(p => ambilItemsPacking(p).some(it => it.kode === kode));
+    let recordPacking = packing.filter(p => ambilItemsPacking(p).some(it => samaKode(it.kode, kode)));
     let recordRusak = recordPacking.filter(p => p.status !== "ambil" && p.status !== "selesai");
 
     let rincianPacking = recordPacking.length > 0
         ? recordPacking.map(p =>{
-            let it = ambilItemsPacking(p).find(x => x.kode === kode);
+            let it = ambilItemsPacking(p).find(x => samaKode(x.kode, kode));
             return "id:" + p.id + "\nstatus: [" + p.status + "]\nbalDipakai(" + kode + "): " + (it ? it.balDipakai : 0) +
                 "\npekerja: " + p.pekerja + "\nambil: " + formatTanggalID(p.tanggalAmbil) + " / selesai: " + formatTanggalID(p.tanggalSelesai);
           }).join("\n---\n")
@@ -808,7 +814,7 @@ function debugStokBal(kode){
     if(recordRusak.length > 0){
 
         let totalRusak = recordRusak.reduce((t, p)=>{
-            let it = ambilItemsPacking(p).find(x => x.kode === kode);
+            let it = ambilItemsPacking(p).find(x => samaKode(x.kode, kode));
             return t + (it ? Number(it.balDipakai || 0) : 0);
         }, 0);
 
