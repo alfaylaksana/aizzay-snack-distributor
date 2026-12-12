@@ -266,17 +266,21 @@ function tampilLabaRugi(){
 
     let labaRugi = totalMasuk - totalKeluar;
 
+    // Sub-poin Plastik & BBM: kalau ada, angka di baris judul disembunyikan (supaya tidak terkesan dobel)
+    let subPlastik = htmlRincianJenis("plastik", rincianJenis);
+    let subBbm = htmlRincianJenis("bbm", rincianJenis);
+
     let htmlRincianKeluar = `
         <div class="baris-rincian"><span>🍿 Belanja Snack Bal-an</span><span>Rp ${rincianKeluar.snack.toLocaleString("id-ID")}</span></div>
-        <div class="baris-rincian"><span>🛍️ Belanja Plastik Packing</span><span>Rp ${rincianKeluar.plastik.toLocaleString("id-ID")}</span></div>
-        ${htmlRincianJenis("plastik", rincianJenis)}
+        <div class="baris-rincian"><span>🛍️ Belanja Plastik Packing</span><span>${subPlastik ? "" : "Rp " + rincianKeluar.plastik.toLocaleString("id-ID")}</span></div>
+        ${subPlastik}
         <div class="baris-rincian"><span>🌶️ Belanja Sambal Saset</span><span>Rp ${rincianKeluar.sambal.toLocaleString("id-ID")}</span></div>
-        <div class="baris-rincian"><span>⛽ Belanja BBM</span><span>Rp ${rincianKeluar.bbm.toLocaleString("id-ID")}</span></div>
-        ${htmlRincianJenis("bbm", rincianJenis)}
+        <div class="baris-rincian"><span>⛽ Belanja BBM</span><span>${subBbm ? "" : "Rp " + rincianKeluar.bbm.toLocaleString("id-ID")}</span></div>
+        ${subBbm}
         <div class="baris-rincian"><span>🔧 Belanja Lain-lain</span><span>Rp ${rincianKeluar.lainlain.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>👷 Upah Packing</span><span>Rp ${rincianKeluar["packing-upah"].toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.bunga > 0 ? `<div class="baris-rincian"><span>🏦 Bunga / Biaya Pinjaman</span><span>Rp ${rincianKeluar.bunga.toLocaleString("id-ID")}</span></div>` : ""}
-        ${rincianKeluar.penyusutan > 0 ? `<div class="baris-rincian"><span>📉 Penyusutan Aset <small>(tidak mengurangi kas)</small></span><span>Rp ${rincianKeluar.penyusutan.toLocaleString("id-ID")}</span></div>` : ""}
+        ${rincianKeluar.penyusutan > 0 ? `<div class="baris-rincian"><span>📉 Penyusutan Aset <small>(non-kas)</small></span><span>Rp ${rincianKeluar.penyusutan.toLocaleString("id-ID")}</span></div>` : ""}
         <div class="baris-rincian"><span>✍️ Pengeluaran Manual</span><span>Rp ${rincianKeluar.manual.toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.lainnya > 0 ? `<div class="baris-rincian"><span>Lainnya</span><span>Rp ${rincianKeluar.lainnya.toLocaleString("id-ID")}</span></div>` : ""}
     `;
