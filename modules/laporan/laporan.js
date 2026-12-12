@@ -100,7 +100,7 @@ function tampilLabaRugi(){
     let totalKeluar = 0;
 
     let rincianMasuk = {}; // { toko: x, manual: x }
-    let rincianKeluar = { snack: 0, plastik: 0, lainlain: 0, "packing-upah": 0, bunga: 0, penyusutan: 0, manual: 0, lainnya: 0 };
+    let rincianKeluar = { snack: 0, plastik: 0, sambal: 0, bbm: 0, lainlain: 0, "packing-upah": 0, bunga: 0, penyusutan: 0, manual: 0, lainnya: 0 };
 
     // Di luar laba/rugi: pinjaman masuk, beli aset, cicilan pokok (bukan pemasukan/beban)
     let luarLabaRugi = { pinjaman: 0, aset: 0, pokok: 0 };
@@ -167,6 +167,8 @@ function tampilLabaRugi(){
     let htmlRincianKeluar = `
         <div class="baris-rincian"><span>🍿 Belanja Snack Bal-an</span><span>Rp ${rincianKeluar.snack.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>🛍️ Belanja Plastik Packing</span><span>Rp ${rincianKeluar.plastik.toLocaleString("id-ID")}</span></div>
+        <div class="baris-rincian"><span>🌶️ Belanja Sambal Saset</span><span>Rp ${rincianKeluar.sambal.toLocaleString("id-ID")}</span></div>
+        <div class="baris-rincian"><span>⛽ Belanja BBM</span><span>Rp ${rincianKeluar.bbm.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>🔧 Belanja Lain-lain</span><span>Rp ${rincianKeluar.lainlain.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>👷 Upah Packing</span><span>Rp ${rincianKeluar["packing-upah"].toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.bunga > 0 ? `<div class="baris-rincian"><span>🏦 Bunga / Biaya Pinjaman</span><span>Rp ${rincianKeluar.bunga.toLocaleString("id-ID")}</span></div>` : ""}
