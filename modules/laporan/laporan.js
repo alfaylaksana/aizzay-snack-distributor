@@ -48,6 +48,88 @@ function ambilKategoriBelanja(sumberId){
     return rec ? (rec.kategori || "snack") : "lainnya";
 }
 
+// URUTAN RINCIAN PER JENIS DI LAPORAN (harus sama dengan daftar di belanja.js; jenis lain tampil di bawahnya)
+const URUTAN_RINCIAN = {
+    plastik: ["Plastik 13x25x0,10", "Standing pouch 12x20", "Standing pouch 10x17,5", "Standing pouch 9x15"],
+    bbm: ["Pertalite", "Pertamax"]
+};
+
+function kunciNama(nama){
+    return String(nama || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+
+// PECAH NOMINAL ENTRI KAS BELANJA KE TIAP ITEM DI NOTANYA (sebanding dengan subtotal item)
+// Hasilnya selalu berjumlah persis sama dengan nominal entri Kas.
+function pecahNominalBelanjaPerItem(sumberId, nominal){
+
+    let belanja = JSON.parse(localStorage.getItem("belanjaAizzay")) || [];
+    let rec = belanja.find(b => b.id === sumberId);
+
+    let items = [];
+
+    if(rec){
+        if(Array.isArray(rec.items)){
+            items = rec.items;
+        } else if(rec.kode){
+            items = [{ nama: rec.nama, subtotal: rec.total }];
+        }
+    }
+
+    if(items.length === 0){
+        return [{ nama: "(tanpa rincian)", nominal: nominal }];
+    }
+
+    let subtotal = items.map(it => Number(it.subtotal) || (Number(it.jumlahBal || 0) * Number(it.hargaPerBal || 0)) || 0);
+    let total = subtotal.reduce((s, x)=> s + x, 0);
+
+    if(total <= 0){
+        return [{ nama: String(items[0].nama || "").trim() || "(tanpa nama)", nominal: nominal }];
+    }
+
+    let bagian = subtotal.map(x => Math.round(nominal * x / total));
+
+    // Selisih pembulatan dimasukkan ke item terbesar supaya jumlahnya pas
+    let selisih = nominal - bagian.reduce((s, x)=> s + x, 0);
+    if(selisih !== 0){
+        let idxTerbesar = subtotal.indexOf(Math.max(...subtotal));
+        bagian[idxTerbesar] += selisih;
+    }
+
+    return items.map((it, i)=>({
+        nama: String(it.nama || "").trim() || "(tanpa nama)",
+        nominal: bagian[i]
+    }));
+
+}
+
+
+// SUSUN BARIS RINCIAN PER JENIS (untuk kategori plastik / bbm)
+function htmlRincianJenis(kategori, rincianJenis){
+
+    let daftar = rincianJenis[kategori] || {};
+    let urutan = URUTAN_RINCIAN[kategori] || [];
+
+    let semua = Object.keys(daftar).map(k => daftar[k]).filter(x => x.nominal !== 0);
+
+    let indeksUrutan = (nama)=> {
+        let i = urutan.findIndex(u => kunciNama(u) === kunciNama(nama));
+        return i === -1 ? 999 : i;
+    };
+
+    semua.sort((a, b)=> {
+        let ia = indeksUrutan(a.nama), ib = indeksUrutan(b.nama);
+        if(ia !== ib) return ia - ib;
+        return b.nominal - a.nominal;
+    });
+
+    return semua.map(x =>
+        `<div class="baris-rincian" style="padding-left:18px;font-size:13px;color:#777;"><span>• ${x.nama}</span><span>Rp ${x.nominal.toLocaleString("id-ID")}</span></div>`
+    ).join("");
+
+}
+
+
 // PENYUSUTAN ASET UNTUK SATU BULAN LAPORAN
 // Dari entri Kas kategori "aset" (dompet usaha maupun pribadi) yang sudah diatur umur pakai & porsi usahanya.
 // Berjalan mulai bulan pembelian selama umurBulan bulan. Tidak mengubah saldo Kas.
@@ -105,6 +187,9 @@ function tampilLabaRugi(){
     // Di luar laba/rugi: pinjaman masuk, beli aset, cicilan pokok (bukan pemasukan/beban)
     let luarLabaRugi = { pinjaman: 0, aset: 0, pokok: 0 };
 
+    // Rincian per jenis barang untuk kategori Plastik dan BBM: { plastik: { kunciNama: {nama, nominal} }, bbm: {...} }
+    let rincianJenis = { plastik: {}, bbm: {} };
+
     dataPeriode.forEach(t=>{
 
         let nominal = Number(t.nominal || 0);
@@ -146,6 +231,23 @@ function tampilLabaRugi(){
             } else if(t.sumber === "belanja"){
                 let kategori = ambilKategoriBelanja(t.sumberId);
                 rincianKeluar[kategori] = (rincianKeluar[kategori] || 0) + nominal;
+
+                if(kategori === "plastik" || kategori === "bbm"){
+
+                    pecahNominalBelanjaPerItem(t.sumberId, nominal).forEach(p=>{
+
+                        let kunci = kunciNama(p.nama);
+                        let kanonik = (URUTAN_RINCIAN[kategori] || []).find(u => kunciNama(u) === kunci);
+
+                        if(!rincianJenis[kategori][kunci]){
+                            rincianJenis[kategori][kunci] = { nama: kanonik || p.nama, nominal: 0 };
+                        }
+
+                        rincianJenis[kategori][kunci].nominal += p.nominal;
+
+                    });
+
+                }
             } else if(t.sumber === "packing-upah"){
                 rincianKeluar["packing-upah"] += nominal;
             } else if(t.sumber === "manual" || !t.sumber){
@@ -167,8 +269,10 @@ function tampilLabaRugi(){
     let htmlRincianKeluar = `
         <div class="baris-rincian"><span>🍿 Belanja Snack Bal-an</span><span>Rp ${rincianKeluar.snack.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>🛍️ Belanja Plastik Packing</span><span>Rp ${rincianKeluar.plastik.toLocaleString("id-ID")}</span></div>
+        ${htmlRincianJenis("plastik", rincianJenis)}
         <div class="baris-rincian"><span>🌶️ Belanja Sambal Saset</span><span>Rp ${rincianKeluar.sambal.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>⛽ Belanja BBM</span><span>Rp ${rincianKeluar.bbm.toLocaleString("id-ID")}</span></div>
+        ${htmlRincianJenis("bbm", rincianJenis)}
         <div class="baris-rincian"><span>🔧 Belanja Lain-lain</span><span>Rp ${rincianKeluar.lainlain.toLocaleString("id-ID")}</span></div>
         <div class="baris-rincian"><span>👷 Upah Packing</span><span>Rp ${rincianKeluar["packing-upah"].toLocaleString("id-ID")}</span></div>
         ${rincianKeluar.bunga > 0 ? `<div class="baris-rincian"><span>🏦 Bunga / Biaya Pinjaman</span><span>Rp ${rincianKeluar.bunga.toLocaleString("id-ID")}</span></div>` : ""}
