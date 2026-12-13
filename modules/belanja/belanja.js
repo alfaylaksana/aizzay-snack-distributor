@@ -26,6 +26,7 @@ const JENIS_BBM = [
 ];
 
 // NAMA BULAN UNTUK KETERANGAN PINJAMAN PAYLATER
+const NAMA_BULAN_SINGKAT = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const NAMA_BULAN_ID = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 
 // KATEGORI YANG PUNYA PILIHAN JENIS (dropdown + opsi "Lainnya (ketik sendiri)")
@@ -711,7 +712,7 @@ function tampilBelanja(data = belanja){
                 <span class="${kelasBayar}">
                 ${b.statusBayar || ""}
                 </span>
-                ${b.viaPaylater ? " 💳 PayLater" : ""}
+                ${b.viaPaylater ? penandaPayLaterNota(b) : ""}
                 </p>
 
                 ${b.sisaHutang > 0
@@ -848,8 +849,94 @@ async function catatKasOtomatis(sumberModul, sumberId, kasKey, jenis, nominal, c
 
 
 // PINJAMAN PAYLATER BULANAN
-// Satu entri Kas "Pinjaman masuk" per bulan (id tetap: paylater_YYYY-MM), nominalnya selalu dihitung ulang
-// dari semua nota Lunas yang dicentang "Dibayar lewat PayLater" di bulan itu. Aman dipanggil berulang.
+// Satu entri Kas "Pinjaman masuk" per SIKLUS TAGIHAN (tanggal 21 s.d. 20), id tetap: paylater_YYYY-MM
+// (YYYY-MM = bulan tempat siklus berakhir). Nominalnya selalu dihitung ulang dari semua nota Lunas yang
+// dicentang "Dibayar lewat PayLater" di siklus itu. Aman dipanggil berulang.
+
+// SIKLUS TAGIHAN PAYLATER: tanggal 21 s.d. tanggal 20 bulan berikutnya.
+// Kunci siklus = bulan tempat siklus BERAKHIR (YYYY-MM). Contoh: 05-12-2026 -> "2026-12" (21 Nov - 20 Des),
+// 21-12-2026 -> "2027-01" (21 Des - 20 Jan).
+function kunciSiklusPayLater(tanggal){
+
+    let [tahun, bulan, hari] = String(tanggal).split("-").map(Number);
+
+    if(hari >= 21){
+        bulan += 1;
+        if(bulan > 12){
+            bulan = 1;
+            tahun += 1;
+        }
+    }
+
+    return tahun + "-" + String(bulan).padStart(2, "0");
+
+}
+
+function infoSiklusPayLater(kunci){
+
+    let [tahunAkhir, bulanAkhir] = kunci.split("-").map(Number);
+
+    let tahunAwal = tahunAkhir;
+    let bulanAwal = bulanAkhir - 1;
+    if(bulanAwal < 1){
+        bulanAwal = 12;
+        tahunAwal -= 1;
+    }
+
+    let awal = "21 " + NAMA_BULAN_SINGKAT[bulanAwal - 1] + (tahunAwal !== tahunAkhir ? " " + tahunAwal : "");
+    let akhir = "20 " + NAMA_BULAN_SINGKAT[bulanAkhir - 1] + " " + tahunAkhir;
+
+    return {
+        label: "PayLater Shopee (" + awal + " - " + akhir + ")",
+        tanggalAkhir: kunci + "-20"
+    };
+
+}
+
+
+// STATUS TAGIHAN SATU SIKLUS PAYLATER (dari entri Kas pinjamannya dan cicilan yang menunjuk ke sana)
+function statusSiklusPayLater(kunci){
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+    let id = "paylater_" + kunci;
+    let pinjaman = kas.find(t => t.id === id);
+
+    if(!pinjaman) return null;
+
+    let terbayar = kas
+        .filter(t => t.utangId === id)
+        .reduce((jumlah, t)=>{
+            let n = Number(t.nominal || 0);
+            if(t.kategori === "cicilan"){
+                let bunga = Math.min(Math.max(Number(t.bunga || 0), 0), n);
+                return jumlah + (n - bunga);
+            }
+            if(t.kategori === "cicilan-pokok") return jumlah + n;
+            return jumlah;
+        }, 0);
+
+    let nominal = Number(pinjaman.nominal || 0);
+
+    return { nominal: nominal, sisa: nominal - terbayar };
+
+}
+
+
+// PENANDA PAYLATER DI KARTU NOTA BELANJA
+function penandaPayLaterNota(b){
+
+    let st = statusSiklusPayLater(kunciSiklusPayLater(b.tanggal));
+
+    if(!st) return " 💳 PayLater";
+
+    if(st.sisa <= 0){
+        return ` <b style="color:#1e8449;">💳 ✅ Tagihan lunas</b>`;
+    }
+
+    return ` <b style="color:#b9770e;">💳 ⏳ Tagihan belum lunas (sisa Rp ${st.sisa.toLocaleString("id-ID")})</b>`;
+
+}
+
 
 async function sinkronPinjamanPayLater(){
 
@@ -860,13 +947,13 @@ async function sinkronPinjamanPayLater(){
 
     belanja.forEach(n=>{
         if(!n.viaPaylater || n.statusBayar !== "lunas" || !n.tanggal) return;
-        let bulan = String(n.tanggal).slice(0, 7);
+        let bulan = kunciSiklusPayLater(n.tanggal);
         totalBulan[bulan] = (totalBulan[bulan] || 0) + Number(n.total || 0);
     });
 
     // Gabungkan dengan bulan yang sudah punya entri PayLater di Kas (bisa perlu dikosongkan/dihapus)
     let semuaBulan = new Set(Object.keys(totalBulan));
-    kas.filter(t => t.sumber === "paylater").forEach(t => semuaBulan.add(t.sumberId));
+    kas.filter(t => String(t.id).startsWith("paylater_")).forEach(t => semuaBulan.add(t.sumberId));
 
     let perluKirim = [];
     let perluHapus = [];
@@ -878,15 +965,15 @@ async function sinkronPinjamanPayLater(){
         let entri = kas.find(t => t.id === id);
         let adaCicilan = kas.some(t => t.utangId === id);
 
-        let [tahun, bln] = bulan.split("-");
-        let catatan = "PayLater Shopee - " + NAMA_BULAN_ID[Number(bln) - 1] + " " + tahun;
+        let siklus = infoSiklusPayLater(bulan);
+        let catatan = siklus.label;
 
         if(total > 0 || (entri && adaCicilan)){
 
             if(!entri){
                 entri = {
                     id: id,
-                    tanggal: bulan + "-01",
+                    tanggal: siklus.tanggalAkhir,
                     kas: "usaha",
                     jenis: "masuk",
                     nominal: total,
@@ -898,9 +985,10 @@ async function sinkronPinjamanPayLater(){
                 };
                 kas.push(entri);
                 perluKirim.push(id);
-            } else if(Number(entri.nominal) !== total || entri.catatan !== catatan){
+            } else if(Number(entri.nominal) !== total || entri.catatan !== catatan || entri.tanggal !== siklus.tanggalAkhir){
                 entri.nominal = total;
                 entri.catatan = catatan;
+                entri.tanggal = siklus.tanggalAkhir;
                 entri.sinkron = false;
                 perluKirim.push(id);
             }
