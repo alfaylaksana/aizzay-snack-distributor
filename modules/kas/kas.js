@@ -35,6 +35,162 @@ if(inputTanggalTransfer){
     inputTanggalTransfer.value = tanggalHariIniLokal();
 }
 
+// NAMA BULAN SINGKAT UNTUK KETERANGAN SIKLUS PAYLATER
+const NAMA_BULAN_SINGKAT = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+
+
+// SIKLUS TAGIHAN PAYLATER: tanggal 21 s.d. tanggal 20 bulan berikutnya.
+// Kunci siklus = bulan tempat siklus BERAKHIR (YYYY-MM). Contoh: 05-12-2026 -> "2026-12" (21 Nov - 20 Des),
+// 21-12-2026 -> "2027-01" (21 Des - 20 Jan). (Sama dengan aturan di belanja.js)
+function kunciSiklusPayLater(tanggal){
+
+    let [tahun, bulan, hari] = String(tanggal).split("-").map(Number);
+
+    if(hari >= 21){
+        bulan += 1;
+        if(bulan > 12){
+            bulan = 1;
+            tahun += 1;
+        }
+    }
+
+    return tahun + "-" + String(bulan).padStart(2, "0");
+
+}
+
+function infoSiklusPayLater(kunci, nama){
+
+    let [tahunAkhir, bulanAkhir] = kunci.split("-").map(Number);
+
+    let tahunAwal = tahunAkhir;
+    let bulanAwal = bulanAkhir - 1;
+    if(bulanAwal < 1){
+        bulanAwal = 12;
+        tahunAwal -= 1;
+    }
+
+    let awal = "21 " + NAMA_BULAN_SINGKAT[bulanAwal - 1] + (tahunAwal !== tahunAkhir ? " " + tahunAwal : "");
+    let akhir = "20 " + NAMA_BULAN_SINGKAT[bulanAkhir - 1] + " " + tahunAkhir;
+
+    return {
+        label: nama + " (" + awal + " - " + akhir + ")",
+        tanggalAkhir: kunci + "-20"
+    };
+
+}
+
+
+// PINJAMAN PAYLATER PRIBADI
+// Satu entri "Pinjaman masuk" di Kas Pribadi per SIKLUS TAGIHAN (id tetap: paylaterpribadi_YYYY-MM).
+// Nominalnya dihitung ulang dari semua pengeluaran Kas Pribadi yang dicentang "Dibayar lewat PayLater" di siklus itu.
+// Mengubah array kas di memori (penyimpanan & sinkron dilakukan pemanggil). Mengembalikan true kalau ada yang berubah.
+function sinkronPinjamanPayLaterPribadi(){
+
+    let totalSiklus = {};
+
+    kas.forEach(t=>{
+        if(!t.viaPaylater || t.kas !== "pribadi" || t.jenis !== "keluar" || !t.tanggal) return;
+        let kunci = kunciSiklusPayLater(t.tanggal);
+        totalSiklus[kunci] = (totalSiklus[kunci] || 0) + Number(t.nominal || 0);
+    });
+
+    let semuaSiklus = new Set(Object.keys(totalSiklus));
+    kas.filter(t => String(t.id).startsWith("paylaterpribadi_")).forEach(t => semuaSiklus.add(t.sumberId));
+
+    let berubah = false;
+
+    semuaSiklus.forEach(kunci=>{
+
+        let id = "paylaterpribadi_" + kunci;
+        let total = totalSiklus[kunci] || 0;
+        let entri = kas.find(t => t.id === id);
+        let adaCicilan = kas.some(t => t.utangId === id);
+        let siklus = infoSiklusPayLater(kunci, "PayLater Pribadi");
+
+        if(total > 0 || (entri && adaCicilan)){
+
+            if(!entri){
+
+                kas.push({
+                    id: id,
+                    tanggal: siklus.tanggalAkhir,
+                    kas: "pribadi",
+                    jenis: "masuk",
+                    nominal: total,
+                    catatan: siklus.label,
+                    sumber: "paylater",
+                    sumberId: kunci,
+                    kategori: "pinjaman",
+                    sinkron: false
+                });
+                berubah = true;
+
+            } else if(Number(entri.nominal) !== total || entri.catatan !== siklus.label || entri.tanggal !== siklus.tanggalAkhir){
+
+                entri.nominal = total;
+                entri.catatan = siklus.label;
+                entri.tanggal = siklus.tanggalAkhir;
+                entri.sinkron = false;
+                berubah = true;
+
+            }
+
+        } else if(entri){
+
+            // Tidak ada lagi pengeluaran PayLater di siklus itu dan belum ada cicilan: hapus entri pinjamannya
+            kas = kas.filter(t => t.id !== id);
+            antrianHapus.push(id);
+            simpanAntrianHapus();
+            berubah = true;
+
+        }
+
+    });
+
+    return berubah;
+
+}
+
+
+// TAMPILKAN PILIHAN "DIBAYAR LEWAT PAYLATER" HANYA UNTUK PENGELUARAN BIASA DI KAS PRIBADI
+function aturBarisPaylaterKas(){
+
+    let baris = document.getElementById("barisPaylaterKas");
+    if(!baris) return;
+
+    let pribadi = document.getElementById("kasTujuan").value === "pribadi";
+    let keluar = document.getElementById("jenisKas").value === "keluar";
+    let biasa = document.getElementById("kategoriKas").value === "";
+
+    let tampil = pribadi && keluar && biasa;
+
+    baris.style.display = tampil ? "block" : "none";
+
+    if(!tampil){
+        document.getElementById("viaPaylaterKas").checked = false;
+    }
+
+}
+
+
+// PETA UTANG (id -> data utang) UNTUK PENANDA LUNAS DI RIWAYAT; DIISI ULANG SETIAP tampilKas()
+let petaUtang = {};
+
+// PENANDA LUNAS / SISA UNTUK PINJAMAN PAYLATER SAJA (sumber "paylater")
+function penandaPayLater(t){
+
+    if(t.sumber !== "paylater") return "";
+
+    let u = petaUtang[t.id];
+    if(!u) return "";
+
+    return u.sisa <= 0
+        ? `<span class="label-kas label-lunas">✅ Lunas</span>`
+        : `<span class="label-kas label-sisa">⏳ Sisa Rp ${u.sisa.toLocaleString("id-ID")}</span>`;
+
+}
+
+
 // LABEL KATEGORI UNTUK TAMPILAN
 const LABEL_KATEGORI = {
     "pinjaman": "Pinjaman",
@@ -315,6 +471,8 @@ function ubahKategoriKas(){
 
     document.getElementById("blokBungaKas").style.display = (kategori === "cicilan") ? "block" : "none";
 
+    aturBarisPaylaterKas();
+
     if(kategori === "cicilan"){
 
         let daftar = hitungDaftarUtang().filter(u => u.sisa > 0);
@@ -434,7 +592,16 @@ function simpanTransaksiKas(){
         entri.bunga = bunga;
     }
 
+    // PayLater pribadi: hanya untuk pengeluaran biasa di Kas Pribadi
+    if(kasTujuan === "pribadi" && jenis === "keluar" && !kategori && document.getElementById("viaPaylaterKas").checked){
+        entri.viaPaylater = true;
+    }
+
     kas.push(entri);
+
+    if(entri.viaPaylater){
+        sinkronPinjamanPayLaterPribadi();
+    }
 
     simpanStorage();
     tampilSaldo();
@@ -446,6 +613,7 @@ function simpanTransaksiKas(){
     document.getElementById("catatanKas").value = "";
     document.getElementById("kategoriKas").value = "";
     document.getElementById("bungaKas").value = "";
+    document.getElementById("viaPaylaterKas").checked = false;
     ubahKategoriKas();
 
     sinkronKeFirebase();
@@ -549,7 +717,13 @@ function hapusTransaksiKas(id){
 
     let idYangDihapus = pasangan.map(x => x.id);
 
+    let adaPaylater = pasangan.some(x => x.viaPaylater);
+
     kas = kas.filter(x => !idYangDihapus.includes(x.id));
+
+    // Hapus pengeluaran PayLater pribadi -> nominal pinjaman siklusnya dihitung ulang
+    let pinjamanBerubah = adaPaylater ? sinkronPinjamanPayLaterPribadi() : false;
+
     simpanStorage();
     tampilSaldo();
     tampilUtang();
@@ -561,6 +735,10 @@ function hapusTransaksiKas(id){
 
     prosesAntrianHapus();
 
+    if(pinjamanBerubah){
+        sinkronKeFirebase();
+    }
+
 }
 
 
@@ -569,6 +747,9 @@ function tampilKas(){
 
     let area = document.getElementById("daftarKas");
     if(!area) return;
+
+    petaUtang = {};
+    hitungDaftarUtang().forEach(u => { petaUtang[u.id] = u; });
 
     let filter = document.getElementById("filterKas").value;
 
@@ -627,6 +808,8 @@ function tampilKas(){
                     ${formatTanggalID(t.tanggal)}
                     <span class="label-kas">${labelKas(t.kas)}</span>
                     ${t.kategori ? `<span class="label-kas label-kategori">${LABEL_KATEGORI[t.kategori] || t.kategori}</span>` : ""}
+                    ${t.viaPaylater ? `<span class="label-kas">💳 PayLater</span>` : ""}
+                    ${penandaPayLater(t)}
                     <div class="baris-catatan">${t.catatan || ""}${t.kategori === "cicilan" ? `<br><small>pokok Rp ${porsiCicilan(t).pokok.toLocaleString("id-ID")} + bunga Rp ${porsiCicilan(t).bunga.toLocaleString("id-ID")}</small>` : ""}</div>
                 </div>
                 <div>
@@ -774,6 +957,7 @@ window.hapusTransaksiKas = hapusTransaksiKas;
 window.tampilKas = tampilKas;
 window.ubahKategoriKas = ubahKategoriKas;
 window.aturPenyusutan = aturPenyusutan;
+window.aturBarisPaylaterKas = aturBarisPaylaterKas;
 
 
 // PROSES ANTRIAN HAPUS DULU, BARU AMBIL DATA FIREBASE (HINDARI BALAPAN/RACE CONDITION)
