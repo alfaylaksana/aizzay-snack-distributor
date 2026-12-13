@@ -887,7 +887,7 @@ function infoSiklusPayLater(kunci){
     let akhir = "20 " + NAMA_BULAN_SINGKAT[bulanAkhir - 1] + " " + tahunAkhir;
 
     return {
-        label: "PayLater Shopee (" + awal + " - " + akhir + ")",
+        label: "PayLater Usaha (" + awal + " - " + akhir + ")",
         tanggalAkhir: kunci + "-20"
     };
 
@@ -933,7 +933,7 @@ function penandaPayLaterNota(b){
         return ` <b style="color:#1e8449;">💳 ✅ Tagihan lunas</b>`;
     }
 
-    return ` <b style="color:#b9770e;">💳 ⏳ Tagihan belum lunas (sisa Rp ${st.sisa.toLocaleString("id-ID")})</b>`;
+    return ` <b style="color:#b9770e;">💳 ⏳ Tagihan belum lunas</b>`;
 
 }
 
