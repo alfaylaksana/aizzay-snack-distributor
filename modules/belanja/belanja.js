@@ -25,6 +25,9 @@ const JENIS_BBM = [
     "Pertamax"
 ];
 
+// NAMA BULAN UNTUK KETERANGAN PINJAMAN PAYLATER
+const NAMA_BULAN_ID = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+
 // KATEGORI YANG PUNYA PILIHAN JENIS (dropdown + opsi "Lainnya (ketik sendiri)")
 const JENIS_PRESET = {
     plastik: { label: "jenis plastik", daftar: JENIS_PLASTIK },
@@ -96,6 +99,7 @@ function ambilStateForm(){
         jumlahDibayar: document.getElementById("jumlahDibayar").value,
         kategori: document.getElementById("kategoriBelanja").value,
         catatan: document.getElementById("catatanBelanja").value,
+        viaPaylater: document.getElementById("viaPaylater").checked,
         items: items
     };
 
@@ -138,6 +142,7 @@ function muatDraft(){
     document.getElementById("jumlahDibayar").value = draft.jumlahDibayar || "";
     document.getElementById("kategoriBelanja").value = draft.kategori || "snack";
     document.getElementById("catatanBelanja").value = draft.catatan || "";
+    document.getElementById("viaPaylater").checked = !!draft.viaPaylater;
 
     tampilPetunjukKategori();
 
@@ -522,6 +527,15 @@ function toggleJumlahDibayar(){
 
     kolom.style.display = (status === "cicilan") ? "block" : "none";
 
+    // Pilihan PayLater hanya relevan untuk nota yang Lunas
+    let barisPaylater = document.getElementById("barisPaylater");
+    if(barisPaylater){
+        barisPaylater.style.display = (status === "lunas") ? "block" : "none";
+        if(status !== "lunas"){
+            document.getElementById("viaPaylater").checked = false;
+        }
+    }
+
 }
 
 
@@ -557,6 +571,8 @@ async function ambilBelanjaFirebase(){
 
         simpanStorage();
         tampilBelanja();
+
+        sinkronPinjamanPayLater();
 
     } catch (err) {
 
@@ -695,6 +711,7 @@ function tampilBelanja(data = belanja){
                 <span class="${kelasBayar}">
                 ${b.statusBayar || ""}
                 </span>
+                ${b.viaPaylater ? " 💳 PayLater" : ""}
                 </p>
 
                 ${b.sisaHutang > 0
@@ -830,6 +847,118 @@ async function catatKasOtomatis(sumberModul, sumberId, kasKey, jenis, nominal, c
 }
 
 
+// PINJAMAN PAYLATER BULANAN
+// Satu entri Kas "Pinjaman masuk" per bulan (id tetap: paylater_YYYY-MM), nominalnya selalu dihitung ulang
+// dari semua nota Lunas yang dicentang "Dibayar lewat PayLater" di bulan itu. Aman dipanggil berulang.
+
+async function sinkronPinjamanPayLater(){
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+
+    // Total PayLater per bulan dari nota
+    let totalBulan = {};
+
+    belanja.forEach(n=>{
+        if(!n.viaPaylater || n.statusBayar !== "lunas" || !n.tanggal) return;
+        let bulan = String(n.tanggal).slice(0, 7);
+        totalBulan[bulan] = (totalBulan[bulan] || 0) + Number(n.total || 0);
+    });
+
+    // Gabungkan dengan bulan yang sudah punya entri PayLater di Kas (bisa perlu dikosongkan/dihapus)
+    let semuaBulan = new Set(Object.keys(totalBulan));
+    kas.filter(t => t.sumber === "paylater").forEach(t => semuaBulan.add(t.sumberId));
+
+    let perluKirim = [];
+    let perluHapus = [];
+
+    semuaBulan.forEach(bulan=>{
+
+        let id = "paylater_" + bulan;
+        let total = totalBulan[bulan] || 0;
+        let entri = kas.find(t => t.id === id);
+        let adaCicilan = kas.some(t => t.utangId === id);
+
+        let [tahun, bln] = bulan.split("-");
+        let catatan = "PayLater Shopee - " + NAMA_BULAN_ID[Number(bln) - 1] + " " + tahun;
+
+        if(total > 0 || (entri && adaCicilan)){
+
+            if(!entri){
+                entri = {
+                    id: id,
+                    tanggal: bulan + "-01",
+                    kas: "usaha",
+                    jenis: "masuk",
+                    nominal: total,
+                    catatan: catatan,
+                    sumber: "paylater",
+                    sumberId: bulan,
+                    kategori: "pinjaman",
+                    sinkron: false
+                };
+                kas.push(entri);
+                perluKirim.push(id);
+            } else if(Number(entri.nominal) !== total || entri.catatan !== catatan){
+                entri.nominal = total;
+                entri.catatan = catatan;
+                entri.sinkron = false;
+                perluKirim.push(id);
+            }
+
+        } else if(entri){
+
+            // Tidak ada lagi nota PayLater di bulan itu dan belum ada cicilan: hapus entri pinjamannya
+            kas = kas.filter(t => t.id !== id);
+            perluHapus.push(id);
+
+        }
+
+    });
+
+    if(perluKirim.length === 0 && perluHapus.length === 0) return;
+
+    localStorage.setItem("kasAizzay", JSON.stringify(kas));
+
+    // Kirim ke Firebase (kalau gagal/offline, sinkron:false akan dikirim dari menu Kas nanti)
+    for(const id of perluKirim){
+
+        let entri = kas.find(t => t.id === id);
+        if(!entri) continue;
+
+        try {
+
+            await setDoc(doc(db, "kas", id), entri);
+
+            let kasTerkini = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+            let idx = kasTerkini.findIndex(k => k.id === id);
+
+            if(idx >= 0 && Number(kasTerkini[idx].nominal) === Number(entri.nominal)){
+                kasTerkini[idx].sinkron = true;
+                localStorage.setItem("kasAizzay", JSON.stringify(kasTerkini));
+            }
+
+        } catch (err) {
+            console.log("Gagal kirim pinjaman PayLater " + id + " langsung (mungkin offline), akan disinkron nanti dari menu Kas:", err.message);
+        }
+
+    }
+
+    for(const id of perluHapus){
+
+        try {
+            await deleteDoc(doc(db, "kas", id));
+        } catch (err) {
+            let antrianHapusKas = JSON.parse(localStorage.getItem("kasHapusAizzay")) || [];
+            antrianHapusKas.push(id);
+            localStorage.setItem("kasHapusAizzay", JSON.stringify(antrianHapusKas));
+            console.log("Gagal hapus pinjaman PayLater " + id + " langsung (mungkin offline), dimasukkan antrian:", err.message);
+        }
+
+    }
+
+}
+
+
 // SIMPAN KULAKAN (dengan banyak item produk sekaligus)
 function simpanKulakan(){
 
@@ -919,6 +1048,11 @@ function simpanKulakan(){
 
     };
 
+    // Hanya disimpan kalau dicentang (Firestore menolak nilai undefined)
+    if(statusBayar === "lunas" && document.getElementById("viaPaylater").checked){
+        data.viaPaylater = true;
+    }
+
     belanja.push(data);
 
     simpanStorage();
@@ -930,6 +1064,8 @@ function simpanKulakan(){
         kategori === "bbm" ? "Belanja BBM" :
         "Belanja Lain-lain";
 
+    // Pinjaman PayLater bulanan dihitung ulang SETELAH entri Kas belanja selesai ditulis
+    // (supaya dua penulisan ke localStorage Kas tidak saling menimpa)
     catatKasOtomatis(
         "belanja",
         data.id,
@@ -938,7 +1074,7 @@ function simpanKulakan(){
         data.jumlahDibayar,
         labelJenisBelanja + " " + data.supplier + " (" + formatTanggalID(data.tanggal) + ")",
         data.tanggal
-    );
+    ).then(() => sinkronPinjamanPayLater());
 
     tampilBelanja();
 
@@ -954,6 +1090,7 @@ function simpanKulakan(){
     document.getElementById("supplierBelanja").value = "";
     document.getElementById("catatanBelanja").value = "";
     document.getElementById("statusBayar").value = "lunas";
+    document.getElementById("viaPaylater").checked = false;
     toggleJumlahDibayar();
     document.getElementById("daftarItemInput").innerHTML = "";
     tambahBarisItem();
@@ -977,6 +1114,7 @@ function editBelanja(index){
     document.getElementById("jumlahDibayar").value = b.jumlahDibayar || "";
     document.getElementById("kategoriBelanja").value = b.kategori || "snack";
     document.getElementById("catatanBelanja").value = b.catatan || "";
+    document.getElementById("viaPaylater").checked = !!b.viaPaylater;
 
     toggleJumlahDibayar();
     tampilPetunjukKategori();
@@ -1035,7 +1173,8 @@ function hapusBelanja(index){
     tampilBelanja();
 
     // Hapus juga entri Kas otomatis yang terkait kulakan ini
-    catatKasOtomatis("belanja", b.id, "usaha", "keluar", 0, "");
+    catatKasOtomatis("belanja", b.id, "usaha", "keluar", 0, "")
+        .then(() => sinkronPinjamanPayLater());
 
     // Masukkan ke antrian hapus Firebase, biar tidak ketarik lagi saat sinkron
     antrianHapus.push(b.id);
