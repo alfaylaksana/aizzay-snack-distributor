@@ -223,7 +223,198 @@ function porsiCicilan(t){
 }
 
 
+// KOIN SHOPEE: entri disimpan di data kas dengan kas:"koin",
+// jadi tidak ikut saldo Usaha/Pribadi, tapi tetap ikut sinkron Firebase.
+// Kartunya dibuat dari sini supaya index.html tidak perlu diubah.
+function pasangKartuKoin(){
+
+    if(document.getElementById("kartuKoin")) return;
+
+    let riwayat = document.getElementById("daftarKas");
+    if(!riwayat) return;
+    let patokan = riwayat.closest(".card") || riwayat;
+
+    let gaya = "font-size:12px;width:100%;box-sizing:border-box;margin-bottom:6px;";
+
+    let kartu = document.createElement("div");
+    kartu.id = "kartuKoin";
+    kartu.className = "card";
+    kartu.innerHTML = `
+        <div style="font-size:12px;font-weight:bold;">🪙 Saldo Koin Shopee</div>
+        <div id="saldoKoin" style="font-size:18px;font-weight:bold;margin:4px 0 8px;"></div>
+        <input type="date" id="tanggalKoin" style="${gaya}">
+        <input type="number" id="jumlahKoin" inputmode="numeric" placeholder="Jumlah koin" value="5000" style="${gaya}">
+        <button type="button" id="tombolKoinMasuk" style="${gaya}">+ Koin Masuk</button>
+
+        <div style="font-size:12px;font-weight:bold;margin:10px 0 6px;">Pakai Koin</div>
+        <input type="date" id="tanggalPakaiKoin" style="${gaya}">
+        <input type="number" id="totalBelanjaKoin" inputmode="numeric" placeholder="Total harga belanja (Rp)" style="${gaya}">
+        <input type="number" id="pakaiKoin" inputmode="numeric" placeholder="Koin yang dipakai" style="${gaya}">
+        <select id="kasPakaiKoin" style="${gaya}">
+            <option value="usaha">Kas Usaha</option>
+            <option value="pribadi">Kas Pribadi</option>
+        </select>
+        <input type="text" id="catatanPakaiKoin" placeholder="Belanja apa?" style="${gaya}">
+        <label style="display:block;font-size:12px;margin-bottom:6px;">
+            <input type="checkbox" id="sudahTercatatKoin"> Belanjanya sudah tercatat (misal lewat menu Belanja)
+        </label>
+        <button type="button" id="tombolPakaiKoin" style="${gaya}">Simpan Pakai Koin</button>
+        <button type="button" id="tombolKoreksiKoin" style="${gaya}">Koreksi Saldo Koin</button>
+    `;
+
+    patokan.parentNode.insertBefore(kartu, patokan);
+
+    document.getElementById("tanggalKoin").value = tanggalHariIniLokal();
+    document.getElementById("tombolKoinMasuk").addEventListener("click", simpanKoinMasuk);
+    document.getElementById("tanggalPakaiKoin").value = tanggalHariIniLokal();
+    document.getElementById("tombolPakaiKoin").addEventListener("click", simpanPakaiKoin);
+    document.getElementById("tombolKoreksiKoin").addEventListener("click", koreksiKoin);
+
+}
+
+function simpanKoinMasuk(){
+
+    let tanggal = document.getElementById("tanggalKoin").value;
+    let jumlah = Number(document.getElementById("jumlahKoin").value);
+
+    if(!tanggal){
+        alert("Tanggal belum diisi");
+        return;
+    }
+
+    if(!Number.isInteger(jumlah) || jumlah <= 0){
+        alert("Jumlah koin harus angka bulat lebih dari 0");
+        return;
+    }
+
+    kas.push({
+        id: Date.now() + "_" + Math.random().toString(36).slice(2),
+        tanggal: tanggal,
+        kas: "koin",
+        jenis: "masuk",
+        nominal: jumlah,
+        catatan: "Koin Shopee masuk",
+        sumber: "koin",
+        sinkron: false
+    });
+
+    simpanStorage();
+    tampilSaldo();
+    tampilKas();
+    sinkronKeFirebase();
+
+    alert("Koin tercatat");
+
+}
+
+
+function entriKoin(data){
+    return Object.assign({
+        id: Date.now() + "_" + Math.random().toString(36).slice(2),
+        sumber: "koin",
+        sinkron: false
+    }, data);
+}
+
+function selesaiCatatKoin(){
+    simpanStorage();
+    tampilSaldo();
+    tampilKas();
+    sinkronKeFirebase();
+}
+
+// PAKAI KOIN: saldo koin berkurang, kas rupiah hanya berkurang sebesar bagian tunai.
+// Harga penuh tetap tercatat sebagai pengeluaran, nilai koin sebagai pemasukan "Bonus Koin".
+function simpanPakaiKoin(){
+
+    let tanggal = document.getElementById("tanggalPakaiKoin").value;
+    let total = Number(document.getElementById("totalBelanjaKoin").value);
+    let koin = Number(document.getElementById("pakaiKoin").value);
+    let kasBayar = document.getElementById("kasPakaiKoin").value;
+    let ket = document.getElementById("catatanPakaiKoin").value.trim();
+    let sudahTercatat = document.getElementById("sudahTercatatKoin").checked;
+
+    if(!tanggal){
+        alert("Tanggal belum diisi");
+        return;
+    }
+
+    if(!Number.isInteger(koin) || koin <= 0){
+        alert("Koin yang dipakai harus angka bulat lebih dari 0");
+        return;
+    }
+
+    if(koin > hitungSaldo("koin")){
+        alert("Koin tidak cukup. Koreksi saldo koin dulu kalau beda dengan di Shopee");
+        return;
+    }
+
+    if(!sudahTercatat && (!total || total < koin)){
+        alert("Total harga belanja harus diisi dan tidak boleh lebih kecil dari koin");
+        return;
+    }
+
+    let grup = "koin_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+    let catatan = ket ? " - " + ket : "";
+
+    kas.push(entriKoin({
+        tanggal: tanggal, kas: "koin", jenis: "keluar", nominal: koin,
+        catatan: "Koin dipakai" + catatan, transferId: grup
+    }));
+
+    if(!sudahTercatat){
+        kas.push(entriKoin({
+            tanggal: tanggal, kas: kasBayar, jenis: "keluar", nominal: total,
+            catatan: (ket || "Belanja pakai koin"), transferId: grup
+        }));
+    }
+
+    kas.push(entriKoin({
+        tanggal: tanggal, kas: kasBayar, jenis: "masuk", nominal: koin,
+        catatan: "Bonus Koin Shopee" + catatan, transferId: grup
+    }));
+
+    selesaiCatatKoin();
+
+    ["totalBelanjaKoin", "pakaiKoin", "catatanPakaiKoin"].forEach(id => {
+        document.getElementById(id).value = "";
+    });
+    document.getElementById("sudahTercatatKoin").checked = false;
+
+    alert("Pemakaian koin tercatat");
+
+}
+
+// KOREKSI: isi saldo asli di Shopee, selisihnya dicatat otomatis
+function koreksiKoin(){
+
+    let saldo = hitungSaldo("koin");
+    let isi = prompt("Saldo koin di Shopee sekarang berapa?", saldo);
+    if(isi === null || isi.trim() === "") return;
+
+    let asli = Number(isi);
+
+    if(!Number.isInteger(asli) || asli < 0){
+        alert("Isi angka bulat, tanpa titik");
+        return;
+    }
+
+    if(asli === saldo) return;
+
+    kas.push(entriKoin({
+        tanggal: tanggalHariIniLokal(), kas: "koin",
+        jenis: asli > saldo ? "masuk" : "keluar",
+        nominal: Math.abs(asli - saldo),
+        catatan: "Koreksi Koin"
+    }));
+
+    selesaiCatatKoin();
+
+}
+
+
 // TAMPIL DULUAN DARI LOCAL STORAGE (offline-first)
+pasangKartuKoin();
 tampilSaldo();
 tampilUtang();
 tampilAset();
@@ -258,6 +449,7 @@ function simpanAntrianHapus(){
 
 // LABEL NAMA KAS UNTUK TAMPILAN
 function labelKas(kasKey){
+    if(kasKey === "koin") return "Koin";
     return kasKey === "usaha" ? "Usaha" : "Pribadi";
 }
 
@@ -519,6 +711,11 @@ function tampilSaldo(){
     document.getElementById("saldoPribadi").textContent =
         "Rp " + hitungSaldo("pribadi").toLocaleString("id-ID");
 
+    let elKoin = document.getElementById("saldoKoin");
+    if(elKoin){
+        elKoin.textContent = hitungSaldo("koin").toLocaleString("id-ID") + " koin";
+    }
+
 }
 
 
@@ -709,8 +906,10 @@ function hapusTransaksiKas(id){
         : [t];
 
     let pesanKonfirmasi = t.transferId
-        ? "Ini bagian dari transfer antar kas. Hapus kedua sisi transfer ini?"
-        : "Yakin hapus transaksi ini (" + (t.catatan || t.jenis) + ", Rp " + Number(t.nominal).toLocaleString("id-ID") + ")?";
+        ? (t.sumber === "koin"
+            ? "Ini bagian dari pemakaian koin. Hapus semua catatan yang terkait?"
+            : "Ini bagian dari transfer antar kas. Hapus kedua sisi transfer ini?")
+        : "Yakin hapus transaksi ini (" + (t.catatan || t.jenis) + (t.kas === "koin" ? ", koin " : ", Rp ") + Number(t.nominal).toLocaleString("id-ID") + ")?";
 
     let konfirmasi = confirm(pesanKonfirmasi);
     if(!konfirmasi) return;
@@ -814,7 +1013,7 @@ function tampilKas(){
                 </div>
                 <div>
                     <span class="${kelasNominal}">
-                        ${tandaNominal}Rp ${Number(t.nominal || 0).toLocaleString("id-ID")}
+                        ${tandaNominal}${t.kas === "koin" ? "🪙 " : "Rp "}${Number(t.nominal || 0).toLocaleString("id-ID")}
                     </span>
                     <button class="btn-icon" onclick="hapusTransaksiKas('${t.id}')">🗑️</button>
                 </div>
