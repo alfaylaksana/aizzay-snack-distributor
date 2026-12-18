@@ -244,9 +244,9 @@ function pasangKartuKoin(){
         <div id="saldoKoin" style="font-size:18px;font-weight:bold;margin:4px 0 2px;"></div>
         <div id="koinTerpakaiSiklus" style="font-size:12px;margin-bottom:8px;"></div>
 
-        <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
-            <input type="number" id="jumlahKoin" inputmode="numeric" placeholder="Jumlah koin" value="5000" style="font-size:12px;flex:1 1 0;width:auto;min-width:0;box-sizing:border-box;margin:0;">
-            <button type="button" id="tombolKoinMasuk" style="font-size:12px;white-space:nowrap;margin:0;width:auto;flex:0 0 auto;">+ Koin Masuk</button>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:6px;">
+            <input type="number" id="jumlahKoin" inputmode="numeric" placeholder="Jumlah koin" value="5000" style="font-size:14px;flex:0 0 auto;width:88px;height:38px;padding:0 8px;box-sizing:border-box;margin:0;text-align:center;">
+            <button type="button" id="tombolKoinMasuk" style="font-size:12px;white-space:nowrap;margin:0;width:auto;flex:0 0 auto;height:38px;padding:0 12px;box-sizing:border-box;">+ Koin Masuk</button>
         </div>
 
         <details>
