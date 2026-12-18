@@ -101,6 +101,7 @@ function ambilStateForm(){
         kategori: document.getElementById("kategoriBelanja").value,
         catatan: document.getElementById("catatanBelanja").value,
         viaPaylater: document.getElementById("viaPaylater").checked,
+        koinDipakai: document.getElementById("koinDipakai").value,
         items: items
     };
 
@@ -144,6 +145,7 @@ function muatDraft(){
     document.getElementById("kategoriBelanja").value = draft.kategori || "snack";
     document.getElementById("catatanBelanja").value = draft.catatan || "";
     document.getElementById("viaPaylater").checked = !!draft.viaPaylater;
+    document.getElementById("koinDipakai").value = draft.koinDipakai || "";
 
     tampilPetunjukKategori();
 
@@ -715,6 +717,11 @@ function tampilBelanja(data = belanja){
                 ${b.viaPaylater ? penandaPayLaterNota(b) : ""}
                 </p>
 
+                ${b.koinDipakai > 0
+                    ? `<p>🪙 Koin dipakai : ${Number(b.koinDipakai).toLocaleString()}</p>`
+                    : ""
+                }
+
                 ${b.sisaHutang > 0
                     ? `<p>Sisa Hutang : Rp ${Number(b.sisaHutang).toLocaleString()}</p>`
                     : ""
@@ -848,6 +855,104 @@ async function catatKasOtomatis(sumberModul, sumberId, kasKey, jenis, nominal, c
 }
 
 
+// SALDO KOIN SHOPEE (dari data Kas: entri dengan kas "koin")
+function hitungSaldoKoin(){
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+
+    return kas
+        .filter(t => t.kas === "koin")
+        .reduce((jumlah, t)=>{
+            let n = Number(t.nominal || 0);
+            return t.jenis === "masuk" ? jumlah + n : jumlah - n;
+        }, 0);
+
+}
+
+
+// KOIN YANG SEBELUMNYA SUDAH DIPAKAI OLEH SATU NOTA (untuk validasi saat edit)
+function koinLamaNota(sumberId){
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+
+    return kas
+        .filter(t => t.sumber === "belanja-koin" && t.sumberId === sumberId && t.kas === "koin" && t.jenis === "keluar")
+        .reduce((jumlah, t) => jumlah + Number(t.nominal || 0), 0);
+
+}
+
+
+// CATAT/PERBARUI/HAPUS PEMAKAIAN KOIN SATU NOTA DI KAS
+// Dua entri: koin keluar (dompet Koin) + "Bonus Koin" masuk (Kas Usaha),
+// supaya kas rupiah hanya berkurang sebesar bagian tunai. Koin 0 = hapus entrinya.
+async function catatKoinBelanja(sumberId, koin, tanggal, catatan){
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+
+    let lama = kas.filter(t => t.sumber === "belanja-koin" && t.sumberId === sumberId);
+
+    if(lama.length > 0){
+        kas = kas.filter(t => !(t.sumber === "belanja-koin" && t.sumberId === sumberId));
+        localStorage.setItem("kasAizzay", JSON.stringify(kas));
+    }
+
+    for(const t of lama){
+        try {
+            await deleteDoc(doc(db, "kas", t.id));
+        } catch (err) {
+            let antrianHapusKas = JSON.parse(localStorage.getItem("kasHapusAizzay")) || [];
+            antrianHapusKas.push(t.id);
+            localStorage.setItem("kasHapusAizzay", JSON.stringify(antrianHapusKas));
+            console.log("Gagal hapus kas koin " + t.id + " langsung (mungkin offline), dimasukkan antrian:", err.message);
+        }
+    }
+
+    if(!(koin > 0)) return;
+
+    let dasar = {
+        tanggal: tanggal || tanggalHariIniLokal(),
+        nominal: koin,
+        sumber: "belanja-koin",
+        sumberId: sumberId,
+        sinkron: false
+    };
+
+    let entriBaru = [
+        Object.assign({
+            id: Date.now() + "_" + Math.random().toString(36).slice(2),
+            kas: "koin",
+            jenis: "keluar",
+            catatan: "Koin dipakai - " + catatan
+        }, dasar),
+        Object.assign({
+            id: Date.now() + "_" + Math.random().toString(36).slice(2),
+            kas: "usaha",
+            jenis: "masuk",
+            catatan: "Bonus Koin Shopee - " + catatan
+        }, dasar)
+    ];
+
+    kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+    entriBaru.forEach(e => kas.push(e));
+    localStorage.setItem("kasAizzay", JSON.stringify(kas));
+
+    for(const e of entriBaru){
+        try {
+            await setDoc(doc(db, "kas", e.id), e);
+            let kasTerkini = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+            let idx = kasTerkini.findIndex(k => k.id === e.id);
+            if(idx >= 0){
+                kasTerkini[idx].sinkron = true;
+                localStorage.setItem("kasAizzay", JSON.stringify(kasTerkini));
+            }
+        } catch (err) {
+            console.log("Gagal kirim kas koin " + e.id + " langsung (mungkin offline), akan disinkron nanti dari menu Kas:", err.message);
+        }
+    }
+
+}
+
+
 // PINJAMAN PAYLATER BULANAN
 // Satu entri Kas "Pinjaman masuk" per SIKLUS TAGIHAN (tanggal 21 s.d. 20), id tetap: paylater_YYYY-MM
 // (YYYY-MM = bulan tempat siklus berakhir). Nominalnya selalu dihitung ulang dari semua nota Lunas yang
@@ -948,7 +1053,8 @@ async function sinkronPinjamanPayLater(){
     belanja.forEach(n=>{
         if(!n.viaPaylater || n.statusBayar !== "lunas" || !n.tanggal) return;
         let bulan = kunciSiklusPayLater(n.tanggal);
-        totalBulan[bulan] = (totalBulan[bulan] || 0) + Number(n.total || 0);
+        // Tagihan PayLater = total nota dikurangi koin yang dipakai
+        totalBulan[bulan] = (totalBulan[bulan] || 0) + Number(n.total || 0) - Number(n.koinDipakai || 0);
     });
 
     // Gabungkan dengan bulan yang sudah punya entri PayLater di Kas (bisa perlu dikosongkan/dihapus)
@@ -1094,6 +1200,34 @@ function simpanKulakan(){
 
     let total = items.reduce((jumlah, it) => jumlah + it.subtotal, 0);
 
+    let koinDipakai = Number(document.getElementById("koinDipakai").value) || 0;
+
+    if(koinDipakai < 0 || !Number.isInteger(koinDipakai)){
+        alert("Koin dipakai harus angka bulat");
+        return;
+    }
+
+    if(koinDipakai > 0){
+
+        if(statusBayar !== "lunas"){
+            alert("Koin hanya bisa dipakai untuk nota berstatus Lunas (boleh lewat PayLater)");
+            return;
+        }
+
+        if(koinDipakai > total){
+            alert("Koin dipakai tidak boleh lebih besar dari total belanja");
+            return;
+        }
+
+        let tersedia = hitungSaldoKoin() + (sedangEditId ? koinLamaNota(sedangEditId) : 0);
+
+        if(koinDipakai > tersedia){
+            alert("Saldo koin tidak cukup (tersedia " + tersedia.toLocaleString("id-ID") + "). Koreksi saldo koin di menu Kas kalau beda dengan Shopee");
+            return;
+        }
+
+    }
+
     let jumlahDibayar = 0;
     let sisaHutang = 0;
 
@@ -1136,6 +1270,10 @@ function simpanKulakan(){
 
     };
 
+    if(koinDipakai > 0){
+        data.koinDipakai = koinDipakai;
+    }
+
     // Hanya disimpan kalau dicentang (Firestore menolak nilai undefined)
     if(statusBayar === "lunas" && document.getElementById("viaPaylater").checked){
         data.viaPaylater = true;
@@ -1162,7 +1300,12 @@ function simpanKulakan(){
         data.jumlahDibayar,
         labelJenisBelanja + " " + data.supplier + " (" + formatTanggalID(data.tanggal) + ")",
         data.tanggal
-    ).then(() => sinkronPinjamanPayLater());
+    ).then(() => catatKoinBelanja(
+        data.id,
+        koinDipakai,
+        data.tanggal,
+        labelJenisBelanja + " " + data.supplier
+    )).then(() => sinkronPinjamanPayLater());
 
     tampilBelanja();
 
@@ -1179,6 +1322,7 @@ function simpanKulakan(){
     document.getElementById("catatanBelanja").value = "";
     document.getElementById("statusBayar").value = "lunas";
     document.getElementById("viaPaylater").checked = false;
+    document.getElementById("koinDipakai").value = "";
     toggleJumlahDibayar();
     document.getElementById("daftarItemInput").innerHTML = "";
     tambahBarisItem();
@@ -1203,6 +1347,7 @@ function editBelanja(index){
     document.getElementById("kategoriBelanja").value = b.kategori || "snack";
     document.getElementById("catatanBelanja").value = b.catatan || "";
     document.getElementById("viaPaylater").checked = !!b.viaPaylater;
+    document.getElementById("koinDipakai").value = b.koinDipakai || "";
 
     toggleJumlahDibayar();
     tampilPetunjukKategori();
@@ -1262,6 +1407,7 @@ function hapusBelanja(index){
 
     // Hapus juga entri Kas otomatis yang terkait kulakan ini
     catatKasOtomatis("belanja", b.id, "usaha", "keluar", 0, "")
+        .then(() => catatKoinBelanja(b.id, 0))
         .then(() => sinkronPinjamanPayLater());
 
     // Masukkan ke antrian hapus Firebase, biar tidak ketarik lagi saat sinkron
