@@ -9,6 +9,14 @@ deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 
+// NAMA STATUS BAYAR UNTUK TAMPILAN (nilai tersimpan tetap lunas/hutang/cicilan/ikhlas)
+function namaStatusBayar(status){
+    if(status === "cicilan") return "hutang sebagian";
+    if(status === "ikhlas") return "kekurangan pembayaran";
+    return status || "";
+}
+
+
 // TANGGAL HARI INI MENURUT JAM DI HP (BUKAN UTC), FORMAT YYYY-MM-DD
 function tanggalHariIniLokal(){
     let d = new Date();
@@ -377,7 +385,9 @@ function tampilTitipan(data = titipan){
                 ? "bayar-lunas"
                 : t.statusBayar === "cicilan"
                     ? "bayar-cicilan"
-                    : "bayar-hutang";
+                    : t.statusBayar === "ikhlas"
+                        ? "bayar-ikhlas"
+                        : "bayar-hutang";
 
             let htmlItems = `
                 <table class="tabel-mini">
@@ -433,11 +443,21 @@ function tampilTitipan(data = titipan){
 
                 <p>
                 Bayar :
-                <span class="${kelasBayar}">${t.statusBayar || ""}</span>
+                <span class="${kelasBayar}">${namaStatusBayar(t.statusBayar)}</span>
                 </p>
+
+                ${t.statusBayar === "cicilan" || t.statusBayar === "ikhlas"
+                    ? `<p>Dibayar : Rp ${Number(t.jumlahDibayar || 0).toLocaleString()}</p>`
+                    : ""
+                }
 
                 ${t.sisaHutang > 0
                     ? `<p>Sisa Hutang : Rp ${Number(t.sisaHutang).toLocaleString()}</p>`
+                    : ""
+                }
+
+                ${t.selisihIkhlas > 0
+                    ? `<p>Kekurangan pembayaran : Rp ${Number(t.selisihIkhlas).toLocaleString()}</p>`
                     : ""
                 }
 
@@ -457,7 +477,7 @@ function tampilTitipan(data = titipan){
                 📲
                 </button>
 
-                ${t.statusBayar !== "lunas"
+                ${t.statusBayar !== "lunas" && t.statusBayar !== "ikhlas"
                     ? `<button class="btn-icon" onclick="lunasTitipan(${indexAsli})">✅</button>`
                     : ""
                 }
@@ -1027,9 +1047,10 @@ function toggleJumlahDibayarSettle(){
     let status = document.getElementById("statusBayarSettle").value;
     let kolom = document.getElementById("jumlahDibayarSettle");
 
-    kolom.style.display = (status === "cicilan") ? "block" : "none";
+    kolom.style.display = (status === "cicilan" || status === "ikhlas") ? "block" : "none";
 
     simpanDraftSettle();
+    hitungPreviewSettle();
 
 }
 
@@ -1056,8 +1077,18 @@ function hitungPreviewSettle(){
 
     });
 
-    document.getElementById("totalSettlePreview").textContent =
-        "Perkiraan total: Rp " + total.toLocaleString();
+    let teksPreview = "Perkiraan total: Rp " + total.toLocaleString();
+
+    let statusPreview = document.getElementById("statusBayarSettle").value;
+    let dibayarPreview = Number(document.getElementById("jumlahDibayarSettle").value) || 0;
+
+    if(statusPreview === "ikhlas" && dibayarPreview > 0 && dibayarPreview <= total){
+        teksPreview += " | Diikhlaskan: Rp " + (total - dibayarPreview).toLocaleString();
+    } else if(statusPreview === "cicilan" && dibayarPreview > 0 && dibayarPreview <= total){
+        teksPreview += " | Sisa hutang: Rp " + (total - dibayarPreview).toLocaleString();
+    }
+
+    document.getElementById("totalSettlePreview").textContent = teksPreview;
 
 }
 
@@ -1187,6 +1218,7 @@ function simpanSettle(){
 
     let jumlahDibayar = 0;
     let sisaHutang = 0;
+    let selisihIkhlas = 0;
 
     if(statusBayar === "lunas"){
         jumlahDibayar = total;
@@ -1194,11 +1226,25 @@ function simpanSettle(){
     } else if(statusBayar === "hutang"){
         jumlahDibayar = 0;
         sisaHutang = total;
-    } else if(statusBayar === "cicilan"){
+    } else if(statusBayar === "cicilan" || statusBayar === "ikhlas"){
+
         jumlahDibayar = Number(
             document.getElementById("jumlahDibayarSettle").value
         ) || 0;
-        sisaHutang = total - jumlahDibayar;
+
+        if(jumlahDibayar <= 0 || jumlahDibayar > total){
+            alert("Jumlah dibayar harus lebih dari 0 dan tidak boleh melebihi total (Rp " + total.toLocaleString() + ")");
+            return;
+        }
+
+        if(statusBayar === "cicilan"){
+            sisaHutang = total - jumlahDibayar;
+        } else {
+            // Kurang bayar: sisanya tidak ditagih, dicatat sebagai selisih yang diikhlaskan
+            sisaHutang = 0;
+            selisihIkhlas = total - jumlahDibayar;
+        }
+
     }
 
     t.status = "selesai";
@@ -1208,6 +1254,7 @@ function simpanSettle(){
     t.statusBayar = statusBayar;
     t.jumlahDibayar = jumlahDibayar;
     t.sisaHutang = sisaHutang;
+    t.selisihIkhlas = selisihIkhlas;
     t.sinkron = false;
 
     simpanStorage();
@@ -1323,8 +1370,10 @@ function cetakNota(index){
             </table>
 
             <div class="sub" style="margin-top:12px">
-                Status Bayar : ${t.statusBayar || ""}
+                Status Bayar : ${namaStatusBayar(t.statusBayar)}
+                ${t.statusBayar === "cicilan" || t.statusBayar === "ikhlas" ? "<br>Dibayar : Rp " + Number(t.jumlahDibayar || 0).toLocaleString("id-ID") : ""}
                 ${t.sisaHutang > 0 ? "<br>Sisa Hutang : Rp " + Number(t.sisaHutang).toLocaleString("id-ID") : ""}
+                ${t.selisihIkhlas > 0 ? "<br>Kekurangan pembayaran : Rp " + Number(t.selisihIkhlas).toLocaleString("id-ID") : ""}
             </div>
 
         </body>
@@ -1468,9 +1517,15 @@ function kirimWA(index){
             teks += "\n🔴 *RETUR: " + totalRetur + " bungkus*\n";
         }
 
-        teks += "\nStatus Bayar: " + (t.statusBayar || "");
+        teks += "\nStatus Bayar: " + namaStatusBayar(t.statusBayar);
+        if(t.statusBayar === "cicilan" || t.statusBayar === "ikhlas"){
+            teks += "\nDibayar: Rp" + Number(t.jumlahDibayar || 0).toLocaleString("id-ID");
+        }
         if(t.sisaHutang > 0){
             teks += "\nSisa Hutang: Rp" + Number(t.sisaHutang).toLocaleString("id-ID");
+        }
+        if(t.selisihIkhlas > 0){
+            teks += "\nKekurangan pembayaran: Rp" + Number(t.selisihIkhlas).toLocaleString("id-ID");
         }
 
     } else {
@@ -1513,6 +1568,7 @@ function lunasTitipan(index){
     titipan[index].statusBayar = "lunas";
     titipan[index].jumlahDibayar = titipan[index].totalUangSettle;
     titipan[index].sisaHutang = 0;
+    titipan[index].selisihIkhlas = 0;
     titipan[index].sinkron = false;
 
     simpanStorage();
