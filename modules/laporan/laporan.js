@@ -286,9 +286,24 @@ function tampilLabaRugi(){
     `;
 
     let htmlRincianMasuk = Object.keys(rincianMasuk).map(sumber=>{
-        let label = sumber === "toko" ? "🏪 Setoran Toko" : sumber === "manual" ? "✍️ Pemasukan Manual" : sumber;
+        let label = sumber === "toko" ? "🏪 Setoran Toko"
+            : sumber === "manual" ? "✍️ Pemasukan Manual"
+            : (sumber === "belanja-koin" || sumber === "koin") ? "🪙 Bonus Koin Shopee"
+            : sumber;
         return `<div class="baris-rincian"><span>${label}</span><span>Rp ${rincianMasuk[sumber].toLocaleString("id-ID")}</span></div>`;
     }).join("");
+
+    // KEKURANGAN PEMBAYARAN TOKO YANG DIIKHLASKAN (hanya catatan, bukan uang masuk/keluar,
+    // jadi tidak ikut hitungan laba/rugi di atas)
+    let titipanLaporan = JSON.parse(localStorage.getItem("titipanAizzay")) || [];
+    let kekuranganBayar = titipanLaporan
+        .filter(t => t.status === "selesai" && tanggalMasukPeriode(t.tanggalSettle, periode))
+        .reduce((jumlah, t) => jumlah + Number(t.selisihIkhlas || 0), 0);
+
+    let htmlKekurangan = kekuranganBayar > 0 ? `
+        <div class="ringkasan-besar"><span>🤲 Kekurangan Pembayaran</span><span>Rp ${kekuranganBayar.toLocaleString("id-ID")}</span></div>
+        <div class="sub-rincian"><p style="font-size:12px;color:#777;margin:2px 0;">Selisih setoran toko yang diikhlaskan. Hanya catatan, tidak masuk hitungan laba/rugi di atas.</p></div>
+    ` : "";
 
     let adaLuar = luarLabaRugi.pinjaman > 0 || luarLabaRugi.aset > 0 || luarLabaRugi.pokok > 0;
 
@@ -312,6 +327,8 @@ function tampilLabaRugi(){
             <span><b>${labaRugi >= 0 ? "LABA" : "RUGI"}</b></span>
             <span class="${labaRugi >= 0 ? "laba" : "rugi"}">Rp ${Math.abs(labaRugi).toLocaleString("id-ID")}</span>
         </div>
+
+        ${htmlKekurangan}
 
         ${htmlLuar}
     `;
@@ -345,11 +362,12 @@ function tampilPenjualanToko(){
         let nama = t.toko || "(Tanpa nama)";
 
         if(!rekapToko[nama]){
-            rekapToko[nama] = { totalRp: 0, totalTerjual: 0, bagus: 0, rusakBks: 0, mlempem: 0, tengik: 0, jumlahSettle: 0 };
+            rekapToko[nama] = { totalRp: 0, totalTerjual: 0, bagus: 0, rusakBks: 0, mlempem: 0, tengik: 0, jumlahSettle: 0, kekuranganBayar: 0 };
         }
 
         rekapToko[nama].totalRp += Number(t.totalUangSettle || 0);
         rekapToko[nama].jumlahSettle += 1;
+        rekapToko[nama].kekuranganBayar += Number(t.selisihIkhlas || 0);
 
         (t.itemsSettle || []).forEach(it=>{
             rekapToko[nama].totalTerjual += Number(it.jumlahTerjual || 0);
@@ -378,6 +396,7 @@ function tampilPenjualanToko(){
             <div class="nama-toko">${nama}</div>
             <div>Terjual: ${r.totalTerjual} bks — Rp ${r.totalRp.toLocaleString("id-ID")} (${r.jumlahSettle}x settle)</div>
             ${rincianRetur.length > 0 ? `<div class="rincian-retur">🔴 Retur: ${rincianRetur.join(", ")}</div>` : ""}
+            ${r.kekuranganBayar > 0 ? `<div>🤲 Kekurangan pembayaran: Rp ${r.kekuranganBayar.toLocaleString("id-ID")}</div>` : ""}
         </div>
         `;
 
