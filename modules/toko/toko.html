@@ -31,6 +31,11 @@
     font-weight: normal;
 }
 
+.toko-page .card .bayar-ikhlas {
+    color: #7a5c00;
+    font-weight: normal;
+}
+
 .toko-page .card .btn-icon {
     font-size: 11px;
     padding: 2px 5px;
@@ -177,10 +182,11 @@
 <select id="statusBayarSettle" onchange="toggleJumlahDibayarSettle()">
 <option value="lunas">Lunas</option>
 <option value="hutang">Hutang</option>
-<option value="cicilan">Cicilan</option>
+<option value="cicilan">Hutang Sebagian (sisa masih ditagih)</option>
+<option value="ikhlas">Kekurangan Pembayaran (sisa diikhlaskan)</option>
 </select>
 
-<input id="jumlahDibayarSettle" type="number" placeholder="Jumlah Dibayar" style="display:none" oninput="simpanDraftSettle()">
+<input id="jumlahDibayarSettle" type="number" placeholder="Jumlah Dibayar" style="display:none" oninput="simpanDraftSettle(); hitungPreviewSettle()">
 
 <p id="totalSettlePreview"></p>
 
