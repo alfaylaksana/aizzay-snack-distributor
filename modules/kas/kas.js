@@ -241,25 +241,36 @@ function pasangKartuKoin(){
     kartu.className = "card";
     kartu.innerHTML = `
         <div style="font-size:12px;font-weight:bold;">🪙 Saldo Koin Shopee</div>
-        <div id="saldoKoin" style="font-size:18px;font-weight:bold;margin:4px 0 8px;"></div>
-        <input type="date" id="tanggalKoin" style="${gaya}">
-        <input type="number" id="jumlahKoin" inputmode="numeric" placeholder="Jumlah koin" value="5000" style="${gaya}">
-        <button type="button" id="tombolKoinMasuk" style="${gaya}">+ Koin Masuk</button>
+        <div id="saldoKoin" style="font-size:18px;font-weight:bold;margin:4px 0 2px;"></div>
+        <div id="koinTerpakaiSiklus" style="font-size:12px;margin-bottom:8px;"></div>
 
-        <div style="font-size:12px;font-weight:bold;margin:10px 0 6px;">Pakai Koin</div>
-        <input type="date" id="tanggalPakaiKoin" style="${gaya}">
-        <input type="number" id="totalBelanjaKoin" inputmode="numeric" placeholder="Total harga belanja (Rp)" style="${gaya}">
-        <input type="number" id="pakaiKoin" inputmode="numeric" placeholder="Koin yang dipakai" style="${gaya}">
-        <select id="kasPakaiKoin" style="${gaya}">
-            <option value="usaha">Kas Usaha</option>
-            <option value="pribadi">Kas Pribadi</option>
-        </select>
-        <input type="text" id="catatanPakaiKoin" placeholder="Belanja apa?" style="${gaya}">
-        <label style="display:block;font-size:12px;margin-bottom:6px;">
-            <input type="checkbox" id="sudahTercatatKoin"> Belanjanya sudah tercatat (misal lewat menu Belanja)
-        </label>
-        <button type="button" id="tombolPakaiKoin" style="${gaya}">Simpan Pakai Koin</button>
-        <button type="button" id="tombolKoreksiKoin" style="${gaya}">Koreksi Saldo Koin</button>
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+            <input type="number" id="jumlahKoin" inputmode="numeric" placeholder="Jumlah koin" value="5000" style="font-size:12px;flex:1;min-width:0;box-sizing:border-box;margin:0;">
+            <button type="button" id="tombolKoinMasuk" style="font-size:12px;white-space:nowrap;margin:0;">+ Koin Masuk</button>
+        </div>
+
+        <details>
+            <summary style="font-size:12px;cursor:pointer;">Lainnya</summary>
+            <div style="margin-top:8px;">
+                <div style="font-size:12px;margin-bottom:4px;">Tanggal koin masuk</div>
+                <input type="date" id="tanggalKoin" style="${gaya}">
+
+                <div style="font-size:12px;font-weight:bold;margin:8px 0 6px;">Pakai Koin manual (di luar menu Belanja)</div>
+                <input type="date" id="tanggalPakaiKoin" style="${gaya}">
+                <input type="number" id="totalBelanjaKoin" inputmode="numeric" placeholder="Total harga belanja (Rp)" style="${gaya}">
+                <input type="number" id="pakaiKoin" inputmode="numeric" placeholder="Koin yang dipakai" style="${gaya}">
+                <select id="kasPakaiKoin" style="${gaya}">
+                    <option value="usaha">Kas Usaha</option>
+                    <option value="pribadi">Kas Pribadi</option>
+                </select>
+                <input type="text" id="catatanPakaiKoin" placeholder="Belanja apa?" style="${gaya}">
+                <label style="display:block;font-size:12px;margin-bottom:6px;">
+                    <input type="checkbox" id="sudahTercatatKoin"> Belanjanya sudah tercatat (misal lewat menu Belanja)
+                </label>
+                <button type="button" id="tombolPakaiKoin" style="${gaya}">Simpan Pakai Koin</button>
+                <button type="button" id="tombolKoreksiKoin" style="${gaya}">Koreksi Saldo Koin</button>
+            </div>
+        </details>
     `;
 
     patokan.parentNode.insertBefore(kartu, patokan);
@@ -271,6 +282,47 @@ function pasangKartuKoin(){
     document.getElementById("tombolKoreksiKoin").addEventListener("click", koreksiKoin);
 
 }
+
+// KOIN TERPAKAI DALAM SIKLUS TAGIHAN SHOPEE (tanggal 21 s.d. 20 bulan berikutnya)
+function hitungKoinTerpakaiSiklus(){
+
+    let sekarang = new Date();
+    let tahun = sekarang.getFullYear();
+    let bulan = sekarang.getMonth(); // 0-11
+    let hari = sekarang.getDate();
+
+    let awal, akhir;
+
+    if(hari >= 21){
+        awal = new Date(tahun, bulan, 21);
+        akhir = new Date(tahun, bulan + 1, 20);
+    } else {
+        awal = new Date(tahun, bulan - 1, 21);
+        akhir = new Date(tahun, bulan, 20);
+    }
+
+    let fmt = d => d.getFullYear() + "-" +
+        String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+
+    let nama = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+
+    let dari = fmt(awal);
+    let sampai = fmt(akhir);
+
+    let total = kas
+        .filter(t => t.kas === "koin" && t.jenis === "keluar" &&
+                     t.catatan !== "Koreksi Koin" &&
+                     t.tanggal >= dari && t.tanggal <= sampai)
+        .reduce((j, t) => j + Number(t.nominal || 0), 0);
+
+    return {
+        total: total,
+        label: "21 " + nama[awal.getMonth()] + " - 20 " + nama[akhir.getMonth()]
+    };
+
+}
+
 
 function simpanKoinMasuk(){
 
@@ -714,6 +766,13 @@ function tampilSaldo(){
     let elKoin = document.getElementById("saldoKoin");
     if(elKoin){
         elKoin.textContent = hitungSaldo("koin").toLocaleString("id-ID") + " koin";
+    }
+
+    let elSiklus = document.getElementById("koinTerpakaiSiklus");
+    if(elSiklus){
+        let info = hitungKoinTerpakaiSiklus();
+        elSiklus.textContent = "Terpakai siklus tagihan (" + info.label + "): " +
+            info.total.toLocaleString("id-ID") + " koin";
     }
 
 }
