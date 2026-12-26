@@ -91,7 +91,8 @@ function sinkronPinjamanPayLaterPribadi(){
     kas.forEach(t=>{
         if(!t.viaPaylater || t.kas !== "pribadi" || t.jenis !== "keluar" || !t.tanggal) return;
         let kunci = kunciSiklusPayLater(t.tanggal);
-        totalSiklus[kunci] = (totalSiklus[kunci] || 0) + Number(t.nominal || 0);
+        // Tagihan PayLater = pengeluaran dikurangi koin Shopee yang dipakai di transaksi itu (kalau ada)
+        totalSiklus[kunci] = (totalSiklus[kunci] || 0) + Number(t.nominal || 0) - Number(t.koinDipakai || 0);
     });
 
     let semuaSiklus = new Set(Object.keys(totalSiklus));
@@ -267,6 +268,9 @@ function pasangKartuKoin(){
                 <label style="display:block;font-size:12px;margin-bottom:6px;">
                     <input type="checkbox" id="sudahTercatatKoin"> Belanjanya sudah tercatat (misal lewat menu Belanja)
                 </label>
+                <label id="barisPaylaterKoin" style="display:none;font-size:12px;margin-bottom:6px;">
+                    <input type="checkbox" id="viaPaylaterKoin"> Dibayar lewat PayLater (tagihan = total dikurangi koin)
+                </label>
                 <button type="button" id="tombolPakaiKoin" style="${gaya}">Simpan Pakai Koin</button>
                 <button type="button" id="tombolKoreksiKoin" style="${gaya}">Koreksi Saldo Koin</button>
             </div>
@@ -279,9 +283,29 @@ function pasangKartuKoin(){
     document.getElementById("tombolKoinMasuk").addEventListener("click", simpanKoinMasuk);
     document.getElementById("tanggalPakaiKoin").value = tanggalHariIniLokal();
     document.getElementById("tombolPakaiKoin").addEventListener("click", simpanPakaiKoin);
+    document.getElementById("kasPakaiKoin").addEventListener("change", aturBarisPaylaterKoin);
+    document.getElementById("sudahTercatatKoin").addEventListener("change", aturBarisPaylaterKoin);
     document.getElementById("tombolKoreksiKoin").addEventListener("click", koreksiKoin);
 
 }
+
+// PILIHAN PAYLATER PADA PAKAI KOIN: hanya untuk Kas Pribadi dan belanja yang belum tercatat
+function aturBarisPaylaterKoin(){
+
+    let baris = document.getElementById("barisPaylaterKoin");
+    if(!baris) return;
+
+    let tampil = document.getElementById("kasPakaiKoin").value === "pribadi" &&
+                 !document.getElementById("sudahTercatatKoin").checked;
+
+    baris.style.display = tampil ? "block" : "none";
+
+    if(!tampil){
+        document.getElementById("viaPaylaterKoin").checked = false;
+    }
+
+}
+
 
 // KOIN TERPAKAI DALAM SIKLUS TAGIHAN SHOPEE (tanggal 21 s.d. 20 bulan berikutnya)
 function hitungKoinTerpakaiSiklus(){
@@ -406,6 +430,9 @@ function simpanPakaiKoin(){
         return;
     }
 
+    let viaPaylater = kasBayar === "pribadi" && !sudahTercatat &&
+        document.getElementById("viaPaylaterKoin").checked;
+
     let grup = "koin_" + Date.now() + "_" + Math.random().toString(36).slice(2);
     let catatan = ket ? " - " + ket : "";
 
@@ -415,10 +442,19 @@ function simpanPakaiKoin(){
     }));
 
     if(!sudahTercatat){
-        kas.push(entriKoin({
+
+        let keluar = entriKoin({
             tanggal: tanggal, kas: kasBayar, jenis: "keluar", nominal: total,
             catatan: (ket || "Belanja pakai koin"), transferId: grup
-        }));
+        });
+
+        if(viaPaylater){
+            keluar.viaPaylater = true;
+            keluar.koinDipakai = koin;
+        }
+
+        kas.push(keluar);
+
     }
 
     kas.push(entriKoin({
@@ -426,7 +462,16 @@ function simpanPakaiKoin(){
         catatan: "Bonus Koin Shopee" + catatan, transferId: grup
     }));
 
+    if(viaPaylater){
+        sinkronPinjamanPayLaterPribadi();
+        tampilUtang();
+        tampilAset();
+    }
+
     selesaiCatatKoin();
+
+    document.getElementById("viaPaylaterKoin").checked = false;
+    aturBarisPaylaterKoin();
 
     ["totalBelanjaKoin", "pakaiKoin", "catatanPakaiKoin"].forEach(id => {
         document.getElementById(id).value = "";
