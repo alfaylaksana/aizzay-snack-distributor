@@ -1633,9 +1633,20 @@ function hapusTitipan(index){
 
     let t = titipan[index];
 
-    let konfirmasi = confirm(
-        "Yakin hapus titipan " + t.toko + " tanggal " + formatTanggalID(t.tanggalKirim) + "?"
-    );
+    // Uang setoran dari nota ini yang tercatat di Kas Usaha (ikut terhapus bersama nota)
+    let kasTersimpan = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+    let uangDiKas = kasTersimpan
+        .filter(k => k.sumber === "toko" && k.sumberId === t.id)
+        .reduce((jumlah, k) => jumlah + Number(k.nominal || 0), 0);
+
+    let pesanHapus = "Yakin hapus titipan " + t.toko + " tanggal " + formatTanggalID(t.tanggalKirim) + "?";
+
+    if(uangDiKas > 0){
+        pesanHapus += "\n\n⚠️ Kas Usaha ikut berkurang Rp " + uangDiKas.toLocaleString("id-ID") +
+            " (uang setoran nota ini ikut terhapus).";
+    }
+
+    let konfirmasi = confirm(pesanHapus);
 
     if(!konfirmasi) return;
 
