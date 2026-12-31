@@ -1295,6 +1295,23 @@ function bangunNotaTitipan(t){
 }
 
 
+// JUMLAH BUNGKUS SEMUA JENIS SNACK DALAM SATU NOTA
+// kirim = total dititipkan, retur = total kembali, laku = kirim dikurangi retur
+function hitungTotalBungkus(items){
+
+    let kirim = 0;
+    let retur = 0;
+
+    (items || []).forEach(it=>{
+        kirim += Number(it.jumlahKirim || 0);
+        retur += Number(it.jumlahRetur || 0);
+    });
+
+    return { kirim: kirim, retur: retur, laku: Math.max(kirim - retur, 0) };
+
+}
+
+
 // BANGUN DATA NOTA SELESAI (hasil settle: retur/laku/uang)
 function bangunNotaSelesai(t){
 
@@ -1370,6 +1387,11 @@ function cetakNota(index){
             </table>
 
             <div class="sub" style="margin-top:12px">
+                <b>Dititipkan : ${hitungTotalBungkus(items).kirim} bungkus<br>
+                Laku : ${hitungTotalBungkus(items).laku} bungkus${hitungTotalBungkus(items).retur > 0 ? "<br>Retur : " + hitungTotalBungkus(items).retur + " bungkus" : ""}</b>
+            </div>
+
+            <div class="sub" style="margin-top:12px">
                 Status Bayar : ${namaStatusBayar(t.statusBayar)}
                 ${t.statusBayar === "cicilan" || t.statusBayar === "ikhlas" ? "<br>Dibayar : Rp " + Number(t.jumlahDibayar || 0).toLocaleString("id-ID") : ""}
                 ${t.sisaHutang > 0 ? "<br>Sisa Hutang : Rp " + Number(t.sisaHutang).toLocaleString("id-ID") : ""}
@@ -1433,6 +1455,10 @@ function cetakNota(index){
                 <td class="kanan">Rp ${total.toLocaleString("id-ID")}</td>
             </tr>
             </table>
+
+            <div class="sub" style="margin-top:12px">
+                <b>Total titipan : ${hitungTotalBungkus(items).kirim} bungkus</b>
+            </div>
 
         </body>
         </html>
@@ -1513,6 +1539,11 @@ function kirimWA(index){
         teks += rataKiri("TOTAL", 31) + rataKanan(total.toLocaleString("id-ID"), 9) + "\n";
         teks += "```\n";
 
+        let jmlBungkus = hitungTotalBungkus(items);
+
+        teks += "\n📦 Dititipkan: *" + jmlBungkus.kirim + " bungkus*";
+        teks += "\n✅ Laku: *" + jmlBungkus.laku + " bungkus*\n";
+
         if(totalRetur > 0){
             teks += "\n🔴 *RETUR: " + totalRetur + " bungkus*\n";
         }
@@ -1552,6 +1583,7 @@ function kirimWA(index){
         teks += "-".repeat(36) + "\n";
         teks += rataKiri("TOTAL", 17) + "   " + rataKanan(total.toLocaleString("id-ID"), 9) + "\n";
         teks += "```";
+        teks += "\n📦 Total titipan: *" + hitungTotalBungkus(items).kirim + " bungkus*";
 
     }
 
