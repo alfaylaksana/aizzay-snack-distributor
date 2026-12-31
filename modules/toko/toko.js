@@ -412,6 +412,10 @@ function tampilTitipan(data = titipan){
                     <td class="kanan"><b>${Number(t.totalUangSettle || 0).toLocaleString("id-ID")}</b></td>
                 </tr>
                 </table>
+                <p>
+                    📦 <b>Dititipkan : ${hitungTotalBungkus(t.itemsSettle).kirim} bungkus</b><br>
+                    ✅ <b>Laku : ${hitungTotalBungkus(t.itemsSettle).laku} bungkus</b>
+                </p>
                 ${(()=>{
                     let items = t.itemsSettle || [];
                     let bagus = items.reduce((s, it)=> s + Number(it.returBagus || 0), 0);
@@ -516,6 +520,7 @@ function tampilTitipan(data = titipan){
                     <td class="kanan"><b>${bangunNotaTitipan(t).total.toLocaleString("id-ID")}</b></td>
                 </tr>
                 </table>
+                <p>📦 <b>Total titipan : ${hitungTotalBungkus(t.items).kirim} bungkus</b></p>
             `;
 
             htmlBerjalan += `
