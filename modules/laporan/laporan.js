@@ -26,6 +26,7 @@ muatLaporan();
 
 function muatLaporan(){
     tampilLabaRugi();
+    tampilPemakaianKoin();
     tampilPenjualanToko();
     tampilRekapStok();
 }
@@ -43,6 +44,141 @@ function tanggalMasukPeriode(tanggalStr, periode){
     if(!tanggalStr || !periode) return false;
     let d = new Date(tanggalStr);
     return (d.getFullYear() === periode.tahun) && (d.getMonth() + 1 === periode.bulan);
+}
+
+
+// ================== PEMAKAIAN KOIN SHOPEE ==================
+// Membaca entri Kas berdompet "koin" (tidak menulis apa pun). Koin dipakai dipisah Usaha/Pribadi lewat
+// pasangan entri "Bonus Koin" (satu nota Belanja / satu transaksi Pakai Koin), supaya Bonus Koin di Laba/Rugi
+// (hanya usaha, per bulan kalender) bisa dicocokkan dengan total pemakaian di sini.
+
+function siapkanKartuKoinLaporan(){
+
+    let kartu = document.getElementById("kartuKoinLaporan");
+    if(kartu) return kartu;
+
+    let isi = document.getElementById("laporanLabaRugi");
+    if(!isi) return null;
+
+    let induk = isi.closest(".card");
+    if(!induk) return null;
+
+    kartu = document.createElement("div");
+    kartu.className = "card";
+    kartu.id = "kartuKoinLaporan";
+    kartu.innerHTML = `<h3>🪙 Pemakaian Koin Shopee</h3><div id="laporanKoin"></div>`;
+
+    induk.insertAdjacentElement("afterend", kartu);
+
+    return kartu;
+
+}
+
+
+// RINGKAS SATU RENTANG TANGGAL (string YYYY-MM-DD, batas awal dan akhir ikut dihitung)
+function ringkasKoin(kas, dari, sampai){
+
+    let hasil = { masuk: 0, usaha: 0, pribadi: 0, lain: 0, dipakai: 0 };
+
+    kas.forEach(t=>{
+
+        if(t.kas !== "koin" || t.catatan === "Koreksi Koin") return;
+        if(!t.tanggal || t.tanggal < dari || t.tanggal > sampai) return;
+
+        let n = Number(t.nominal || 0);
+
+        if(t.jenis === "masuk"){
+            hasil.masuk += n;
+            return;
+        }
+
+        hasil.dipakai += n;
+
+        // Cari pasangan "Bonus Koin" (masuk di Kas Usaha/Pribadi) untuk tahu koin dipakai di dompet mana
+        let pasangan = null;
+
+        if(t.sumber === "belanja-koin" && t.sumberId){
+            pasangan = kas.find(x => x.sumber === "belanja-koin" && x.sumberId === t.sumberId && x.kas !== "koin" && x.jenis === "masuk");
+        } else if(t.transferId){
+            pasangan = kas.find(x => x.transferId === t.transferId && x.kas !== "koin" && x.jenis === "masuk");
+        }
+
+        if(pasangan && pasangan.kas === "usaha") hasil.usaha += n;
+        else if(pasangan && pasangan.kas === "pribadi") hasil.pribadi += n;
+        else hasil.lain += n;
+
+    });
+
+    return hasil;
+
+}
+
+
+function tampilPemakaianKoin(){
+
+    let kartu = siapkanKartuKoinLaporan();
+    if(!kartu) return;
+
+    let area = document.getElementById("laporanKoin");
+    let periode = ambilPeriodeTerpilih();
+
+    let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
+
+    // Kartu disembunyikan kalau belum pernah ada catatan koin
+    if(!periode || !kas.some(t => t.kas === "koin")){
+        kartu.style.display = "none";
+        return;
+    }
+
+    kartu.style.display = "";
+
+    let dua = n => String(n).padStart(2, "0");
+    let namaBulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+
+    // Bulan kalender
+    let akhirHariBulan = new Date(periode.tahun, periode.bulan, 0).getDate();
+    let awalBulan = periode.tahun + "-" + dua(periode.bulan) + "-01";
+    let akhirBulan = periode.tahun + "-" + dua(periode.bulan) + "-" + dua(akhirHariBulan);
+
+    // Siklus tagihan yang BERAKHIR di bulan ini: tanggal 21 bulan sebelumnya s.d. tanggal 20 bulan ini
+    let tahunAwal = periode.bulan === 1 ? periode.tahun - 1 : periode.tahun;
+    let bulanAwal = periode.bulan === 1 ? 12 : periode.bulan - 1;
+    let awalSiklus = tahunAwal + "-" + dua(bulanAwal) + "-21";
+    let akhirSiklus = periode.tahun + "-" + dua(periode.bulan) + "-20";
+    let labelSiklus = "21 " + namaBulan[bulanAwal - 1] + (tahunAwal !== periode.tahun ? " " + tahunAwal : "") +
+                      " - 20 " + namaBulan[periode.bulan - 1] + " " + periode.tahun;
+
+    let bulan = ringkasKoin(kas, awalBulan, akhirBulan);
+    let siklus = ringkasKoin(kas, awalSiklus, akhirSiklus);
+
+    // Saldo koin sampai akhir bulan (termasuk koreksi saldo)
+    let saldo = kas
+        .filter(t => t.kas === "koin" && t.tanggal && t.tanggal <= akhirBulan)
+        .reduce((j, t)=> j + (t.jenis === "masuk" ? 1 : -1) * Number(t.nominal || 0), 0);
+
+    let fmt = n => n.toLocaleString("id-ID");
+
+    let blok = (judul, r)=> `
+        <div style="font-weight:bold;margin:8px 0 2px;">${judul}</div>
+        <div class="baris-rincian"><span>Koin masuk</span><span>${fmt(r.masuk)}</span></div>
+        <div class="baris-rincian"><span>Dipakai - Usaha</span><span>${fmt(r.usaha)}</span></div>
+        <div class="baris-rincian"><span>Dipakai - Pribadi</span><span>${fmt(r.pribadi)}</span></div>
+        ${r.lain > 0 ? `<div class="baris-rincian"><span>Dipakai - tidak terpisah</span><span>${fmt(r.lain)}</span></div>` : ""}
+        <div class="baris-rincian" style="font-weight:bold;"><span>Total dipakai</span><span>${fmt(r.dipakai)}</span></div>
+    `;
+
+    area.innerHTML =
+        blok("Bulan kalender (" + namaBulanPanjang(periode) + ")", bulan) +
+        blok("Siklus tagihan (" + labelSiklus + ")", siklus) +
+        `<div class="baris-rincian" style="margin-top:8px;"><span>Saldo koin akhir ${namaBulanPanjang(periode)}</span><span>${fmt(saldo)}</span></div>
+         <p style="font-size:11px;color:#888;margin-top:6px;">Dipakai - Usaha = Bonus Koin di Laba/Rugi bulan kalender. 1 koin dihitung Rp1. Koreksi saldo tidak dihitung sebagai masuk/dipakai.</p>`;
+
+}
+
+
+function namaBulanPanjang(periode){
+    let nama = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+    return nama[periode.bulan - 1] + " " + periode.tahun;
 }
 
 
