@@ -219,7 +219,10 @@
 </label>
 </div>
 
-<button onclick="simpanTransaksiKas()">💾 Simpan Transaksi</button>
+<div id="infoEditKas" style="display:none;font-size:12px;color:#b9770e;font-weight:bold;margin:6px 0;">✏️ Sedang mengedit transaksi. Ubah datanya lalu tekan Simpan Perubahan.</div>
+
+<button id="tombolSimpanKas" onclick="simpanTransaksiKas()">💾 Simpan Transaksi</button>
+<button id="tombolBatalEditKas" onclick="batalEditKas()" style="display:none;">✖️ Batal</button>
 </div>
 
 <div class="card">
