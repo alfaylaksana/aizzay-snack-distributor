@@ -1277,8 +1277,10 @@ function tampilKas(){
                     <span class="${kelasNominal}">
                         ${tandaNominal}${t.kas === "koin" ? "🪙 " : "Rp "}${Number(t.nominal || 0).toLocaleString("id-ID")}
                     </span>
-                    ${bisaDiedit(t) ? `<button class="btn-icon" onclick="editTransaksiKas('${t.id}')">✏️</button>` : ""}
-                    <button class="btn-icon" onclick="hapusTransaksiKas('${t.id}')">🗑️</button>
+                    <div class="aksi-baris">
+                        ${bisaDiedit(t) ? `<button class="btn-icon" onclick="editTransaksiKas('${t.id}')">✏️</button>` : ""}
+                        <button class="btn-icon" onclick="hapusTransaksiKas('${t.id}')">🗑️</button>
+                    </div>
                 </div>
             </div>
             `;
