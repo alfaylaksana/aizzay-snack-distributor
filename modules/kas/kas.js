@@ -12,6 +12,9 @@ deleteDoc
 // DATA KAS (tiap record = 1 transaksi: pemasukan/pengeluaran/transfer)
 let kas = JSON.parse(localStorage.getItem("kasAizzay")) || [];
 
+// ID TRANSAKSI KAS YANG SEDANG DIEDIT (null kalau sedang input transaksi baru)
+let sedangEditKasId = null;
+
 // ANTRIAN ID YANG PERLU DIHAPUS DARI FIREBASE (untuk yang dihapus saat offline)
 let antrianHapus = JSON.parse(localStorage.getItem("kasHapusAizzay")) || [];
 
@@ -764,11 +767,17 @@ function ubahKategoriKas(){
 
     if(kategori === "cicilan"){
 
-        let daftar = hitungDaftarUtang().filter(u => u.sisa > 0);
+        // Saat mengedit cicilan, utang yang sedang dituju tetap ditampilkan (walau sudah lunas),
+        // dan sisanya ditampilkan tanpa cicilan yang sedang diedit itu sendiri
+        let entriEdit = sedangEditKasId ? kas.find(x => x.id === sedangEditKasId) : null;
+        let utangEdit = entriEdit ? entriEdit.utangId : null;
 
-        let opsi = daftar.map(u =>
-            `<option value="${u.id}">${u.nama} (sisa Rp ${u.sisa.toLocaleString("id-ID")})</option>`
-        ).join("");
+        let daftar = hitungDaftarUtang().filter(u => u.sisa > 0 || u.id === utangEdit);
+
+        let opsi = daftar.map(u => {
+            let sisaTampil = u.sisa + ((entriEdit && u.id === utangEdit) ? porsiCicilan(entriEdit).pokok : 0);
+            return `<option value="${u.id}">${u.nama} (sisa Rp ${sisaTampil.toLocaleString("id-ID")})</option>`;
+        }).join("");
 
         if(daftar.length === 0){
             opsi = `<option value="">Belum ada utang aktif</option>`;
@@ -865,23 +874,74 @@ function simpanTransaksiKas(){
         let pokok = nominal - bunga;
         let utang = hitungDaftarUtang().find(u => u.id === utangId);
 
-        if(utang && pokok > utang.sisa){
-            let lanjut = confirm("Porsi pokok (Rp " + pokok.toLocaleString("id-ID") + ") melebihi sisa utang (Rp " + utang.sisa.toLocaleString("id-ID") + "). Tetap simpan?");
+        // Saat edit, pokok cicilan lama (ke utang yang sama) dikembalikan dulu ke sisa utang
+        let entriLamaCek = sedangEditKasId ? kas.find(x => x.id === sedangEditKasId) : null;
+        let pokokLamaDikembalikan = (entriLamaCek && entriLamaCek.utangId === utangId) ? porsiCicilan(entriLamaCek).pokok : 0;
+        let sisaEfektif = utang ? utang.sisa + pokokLamaDikembalikan : 0;
+
+        if(utang && pokok > sisaEfektif){
+            let lanjut = confirm("Porsi pokok (Rp " + pokok.toLocaleString("id-ID") + ") melebihi sisa utang (Rp " + sisaEfektif.toLocaleString("id-ID") + "). Tetap simpan?");
             if(!lanjut) return;
         }
 
     }
 
-    let entri = {
-        id: Date.now() + "_" + Math.random().toString(36).slice(2),
-        tanggal: tanggal,
-        kas: kasTujuan,
-        jenis: jenis,
-        nominal: nominal,
-        catatan: catatan,
-        sumber: "manual",
-        sinkron: false
-    };
+    // MODE EDIT: ubah entri yang ada di tempat (ID tetap, jadi cicilan yang menunjuk ke pinjaman tidak putus)
+    let entriLama = sedangEditKasId ? kas.find(x => x.id === sedangEditKasId) : null;
+    let sebelumnyaPaylater = entriLama ? !!entriLama.viaPaylater : false;
+
+    if(sedangEditKasId && !entriLama){
+        alert("Transaksi yang sedang diedit tidak ditemukan (mungkin sudah dihapus)");
+        keluarModeEditKas();
+        return;
+    }
+
+    if(entriLama && entriLama.kategori === "pinjaman" && kategori !== "pinjaman"){
+        let adaCicilan = kas.some(x => x.utangId === entriLama.id);
+        if(adaCicilan){
+            alert("Pinjaman ini masih punya catatan cicilan, jadi kategorinya tidak bisa diubah. Hapus dulu cicilannya kalau memang perlu.");
+            return;
+        }
+    }
+
+    let entri;
+
+    if(entriLama){
+
+        entri = entriLama;
+        entri.tanggal = tanggal;
+        entri.kas = kasTujuan;
+        entri.jenis = jenis;
+        entri.nominal = nominal;
+        entri.catatan = catatan;
+        entri.sinkron = false;
+
+        // Bersihkan field kategori lama; akan diisi lagi sesuai pilihan sekarang
+        delete entri.kategori;
+        delete entri.utangId;
+        delete entri.bunga;
+        delete entri.viaPaylater;
+
+        // Pengaturan penyusutan hanya berlaku untuk aset
+        if(kategori !== "aset"){
+            delete entri.umurBulan;
+            delete entri.porsiUsaha;
+        }
+
+    } else {
+
+        entri = {
+            id: Date.now() + "_" + Math.random().toString(36).slice(2),
+            tanggal: tanggal,
+            kas: kasTujuan,
+            jenis: jenis,
+            nominal: nominal,
+            catatan: catatan,
+            sumber: "manual",
+            sinkron: false
+        };
+
+    }
 
     // Field baru hanya ditambahkan kalau dipakai (Firestore menolak nilai undefined)
     if(kategori){
@@ -898,9 +958,12 @@ function simpanTransaksiKas(){
         entri.viaPaylater = true;
     }
 
-    kas.push(entri);
+    if(!entriLama){
+        kas.push(entri);
+    }
 
-    if(entri.viaPaylater){
+    // Pinjaman PayLater pribadi dihitung ulang kalau entri ini (atau versi lamanya) bertanda PayLater
+    if(entri.viaPaylater || sebelumnyaPaylater){
         sinkronPinjamanPayLaterPribadi();
     }
 
@@ -908,16 +971,105 @@ function simpanTransaksiKas(){
     tampilSaldo();
     tampilUtang();
     tampilAset();
-    tampilKas();
+
+    let sedangMengedit = !!entriLama;
 
     document.getElementById("nominalKas").value = "";
     document.getElementById("catatanKas").value = "";
     document.getElementById("kategoriKas").value = "";
     document.getElementById("bungaKas").value = "";
     document.getElementById("viaPaylaterKas").checked = false;
-    ubahKategoriKas();
+
+    if(sedangMengedit){
+        keluarModeEditKas();
+        document.getElementById("tanggalKas").value = tanggalHariIniLokal();
+    } else {
+        ubahKategoriKas();
+    }
+
+    tampilKas();
 
     sinkronKeFirebase();
+
+}
+
+
+// TRANSAKSI MANUAL YANG BOLEH DIEDIT. Entri otomatis (Belanja, Toko, Packing, Koin, Transfer, PayLater)
+// diubah lewat menu asalnya supaya datanya tidak saling bertabrakan.
+function bisaDiedit(t){
+
+    return (t.sumber === "manual" || !t.sumber) &&
+           t.kas !== "koin" &&
+           !t.transferId &&
+           !String(t.id).startsWith("paylater");
+
+}
+
+
+// MASUK MODE EDIT: form di atas diisi data transaksi, entri asli tetap utuh di daftar sampai Simpan Perubahan ditekan
+function editTransaksiKas(id){
+
+    let t = kas.find(x => x.id === id);
+    if(!t || !bisaDiedit(t)) return;
+
+    sedangEditKasId = id;
+
+    document.getElementById("tanggalKas").value = t.tanggal || tanggalHariIniLokal();
+    document.getElementById("kasTujuan").value = t.kas;
+    document.getElementById("kategoriKas").value = t.kategori || "";
+    document.getElementById("nominalKas").value = t.nominal;
+    document.getElementById("catatanKas").value = t.catatan || "";
+    document.getElementById("bungaKas").value = t.kategori === "cicilan" ? (Number(t.bunga) || 0) : "";
+
+    ubahKategoriKas(); // mengunci jenis sesuai kategori dan mengisi daftar utang
+
+    let selJenis = document.getElementById("jenisKas");
+    if(!selJenis.disabled){
+        selJenis.value = t.jenis;
+    }
+
+    if(t.kategori === "cicilan"){
+        document.getElementById("utangKas").value = t.utangId || "";
+    }
+
+    aturBarisPaylaterKas();
+    document.getElementById("viaPaylaterKas").checked = !!t.viaPaylater;
+
+    document.getElementById("infoEditKas").style.display = "block";
+    document.getElementById("tombolSimpanKas").textContent = "💾 Simpan Perubahan";
+    document.getElementById("tombolBatalEditKas").style.display = "inline-block";
+
+    tampilKas();
+
+    document.getElementById("tanggalKas").scrollIntoView({ behavior: "smooth", block: "center" });
+
+}
+
+
+function keluarModeEditKas(){
+
+    sedangEditKasId = null;
+
+    document.getElementById("infoEditKas").style.display = "none";
+    document.getElementById("tombolSimpanKas").textContent = "💾 Simpan Transaksi";
+    document.getElementById("tombolBatalEditKas").style.display = "none";
+
+    ubahKategoriKas();
+
+}
+
+
+function batalEditKas(){
+
+    document.getElementById("nominalKas").value = "";
+    document.getElementById("catatanKas").value = "";
+    document.getElementById("kategoriKas").value = "";
+    document.getElementById("bungaKas").value = "";
+    document.getElementById("viaPaylaterKas").checked = false;
+    document.getElementById("tanggalKas").value = tanggalHariIniLokal();
+
+    keluarModeEditKas();
+    tampilKas();
 
 }
 
@@ -1024,6 +1176,10 @@ function hapusTransaksiKas(id){
 
     kas = kas.filter(x => !idYangDihapus.includes(x.id));
 
+    if(sedangEditKasId && idYangDihapus.includes(sedangEditKasId)){
+        keluarModeEditKas();
+    }
+
     // Hapus pengeluaran PayLater pribadi -> nominal pinjaman siklusnya dihitung ulang
     let pinjamanBerubah = adaPaylater ? sinkronPinjamanPayLaterPribadi() : false;
 
@@ -1105,8 +1261,10 @@ function tampilKas(){
             let kelasNominal = t.jenis === "masuk" ? "nominal-masuk" : "nominal-keluar";
             let tandaNominal = t.jenis === "masuk" ? "+ " : "- ";
 
+            let sedangDiedit = (t.id === sedangEditKasId);
+
             return `
-            <div class="baris-transaksi">
+            <div class="baris-transaksi" ${sedangDiedit ? 'style="background:#fff3cd;"' : ""}>
                 <div class="baris-kiri">
                     ${formatTanggalID(t.tanggal)}
                     <span class="label-kas">${labelKas(t.kas)}</span>
@@ -1119,6 +1277,7 @@ function tampilKas(){
                     <span class="${kelasNominal}">
                         ${tandaNominal}${t.kas === "koin" ? "🪙 " : "Rp "}${Number(t.nominal || 0).toLocaleString("id-ID")}
                     </span>
+                    ${bisaDiedit(t) ? `<button class="btn-icon" onclick="editTransaksiKas('${t.id}')">✏️</button>` : ""}
                     <button class="btn-icon" onclick="hapusTransaksiKas('${t.id}')">🗑️</button>
                 </div>
             </div>
@@ -1261,6 +1420,8 @@ window.tampilKas = tampilKas;
 window.ubahKategoriKas = ubahKategoriKas;
 window.aturPenyusutan = aturPenyusutan;
 window.aturBarisPaylaterKas = aturBarisPaylaterKas;
+window.editTransaksiKas = editTransaksiKas;
+window.batalEditKas = batalEditKas;
 
 
 // PROSES ANTRIAN HAPUS DULU, BARU AMBIL DATA FIREBASE (HINDARI BALAPAN/RACE CONDITION)
